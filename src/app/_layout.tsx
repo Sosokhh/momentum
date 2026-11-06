@@ -1,18 +1,68 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import * as Notifications from 'expo-notifications';
+import { router, Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { AppState, Platform, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+import { AppStack } from '@/components/app-stack';
+import { BadgeCelebration } from '@/components/badge-celebration';
+import { LockGate } from '@/components/lock-gate';
+import { reconcileFocus } from '@/lib/focus';
+import { handleResponse, startNotificationSync } from '@/lib/notifications';
+import { startBadgeWatcher } from '@/lib/streak';
+import { useTheme } from '@/lib/theme';
 
-SplashScreen.preventAutoHideAsync();
+function useNotificationResponses() {
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const open = async (response: Notifications.NotificationResponse) => {
+      const url = await handleResponse(response);
+      Notifications.clearLastNotificationResponse();
+      if (url) router.push(url as never);
+    };
+    const last = Notifications.getLastNotificationResponse();
+    if (last) void open(last);
+    const sub = Notifications.addNotificationResponseReceivedListener((r) => void open(r));
+    return () => sub.remove();
+  }, []);
+}
 
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+function useBackgroundWork() {
+  useEffect(() => {
+    reconcileFocus();
+    const stop = startNotificationSync();
+    const stopBadges = startBadgeWatcher();
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') reconcileFocus();
+    });
+    return () => {
+      stop();
+      stopBadges();
+      sub.remove();
+    };
+  }, []);
+}
+
+export default function RootLayout() {
+  const { c, isDark } = useTheme();
+  useNotificationResponses();
+  useBackgroundWork();
+
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </ThemeProvider>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: c.bg }}>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <LockGate>
+        <View style={{ flex: 1, backgroundColor: c.bg }}>
+          <AppStack>
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="intro" options={{ gestureEnabled: false, animation: 'fade' }} />
+            <Stack.Screen name="onboarding" options={{ gestureEnabled: false, animation: 'fade' }} />
+            <Stack.Screen name="focus/immersive" options={{ presentation: 'transparentModal', animation: 'none' }} />
+          </AppStack>
+          <BadgeCelebration />
+        </View>
+      </LockGate>
+    </GestureHandlerRootView>
   );
 }

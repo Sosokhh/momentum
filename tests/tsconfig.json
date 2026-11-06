@@ -1,0 +1,35 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@/*": [
+        "../src/*"
+      ],
+      "expo-sqlite": [
+        "./mocks/expo-sqlite.ts"
+      ],
+      "expo-notifications": [
+        "./mocks/expo-notifications.ts"
+      ],
+      "react-native": [
+        "./mocks/react-native.ts"
+      ],
+      "expo-file-system": [
+        "./mocks/stub.ts"
+      ],
+      "expo-sharing": [
+        "./mocks/stub.ts"
+      ],
+      "expo-document-picker": [
+        "./mocks/stub.ts"
+      ],
+      "expo-crypto": [
+        "./mocks/expo-crypto.ts"
+      ]
+    }
+  },
+  "include": [
+    "./**/*.ts",
+    "../src/lib/**/*.ts"
+  ]
+}

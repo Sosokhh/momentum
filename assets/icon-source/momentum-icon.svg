@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><rect width="1024" height="1024" rx="230" fill="#1F4E79"/><g transform="translate(512 512) scale(1) translate(-512 -606)">
+  <polygon points="137,905 512,307 887,905" fill="#8FB8DE"/>
+  <polygon points="512,307 410,469 478,444 529,503 609,462" fill="#FFFFFF"/>
+  <polyline points="239,905 393,717 495,785 683,546" fill="none" stroke="#F2C14E" stroke-width="51" stroke-linecap="round" stroke-linejoin="round"/>
+  <polygon points="746,466 730,583 636,509" fill="#F2C14E" stroke="#F2C14E" stroke-width="10" stroke-linejoin="round"/></g></svg>
