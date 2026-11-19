@@ -21,6 +21,7 @@ const ROUTES: [string, NavId][] = [
   ['/wealth', 'wealth'],
   ['/social', 'social'],
   ['/learning', 'trading'],
+  ['/recovery', 'recovery'],
   ['/badges', 'badges'],
 ];
 

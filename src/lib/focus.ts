@@ -3,7 +3,7 @@ import { timeOf, timeToMinutes, toKey, uid, weekdayOf } from './dates';
 import { habitLogId, setHabit } from './domain';
 import { translate } from './i18n';
 import { syncFocusActivity } from './live-activity';
-import { cancelOneOff, clearOngoing, scheduleOneOff, showOngoing } from './notifications';
+import { cancelOneOff, clearOngoing, notifyFor, scheduleOneOff, showOngoing } from './notifications';
 import { getState } from './store';
 import type { BlockSchedule, FocusMode, FocusTimer, Habit } from './types';
 
@@ -43,7 +43,7 @@ export function syncOngoing() {
     body = tr('focus.ongoingBody', { time: timeOf(timer.endsAt ?? Date.now()) });
     if (timer.phase === 'focus' && timer.block) body = `${body} · ${tr('focus.ongoingBlocked')}`;
   }
-  void showOngoing(ONGOING_ID, title, body, '/focus');
+  if (notifyFor('focus')) void showOngoing(ONGOING_ID, title, body, '/focus');
   const end = timer.status === 'running' && timer.endsAt ? timer.endsAt : Date.now() + timer.remainingMs;
   syncFocusActivity({
     title: timer.phase === 'break' ? tr('focus.ongoingBreak') : tr('focus.ongoingTitle'),
@@ -56,6 +56,11 @@ export function syncOngoing() {
   });
 }
 
+export function clearFocusNotices() {
+  void cancelOneOff(NOTIF_ID);
+  void clearOngoing(ONGOING_ID);
+}
+
 function phaseMinutes(phase: FocusTimer['phase']) {
   const { focusMin, breakMin } = getState().settings;
   return phase === 'focus' ? focusMin : breakMin;
@@ -65,7 +70,7 @@ function notify(endsAt: number, phase: FocusTimer['phase']) {
   const { language } = getState().settings;
   const title = translate(language, phase === 'focus' ? 'focus.notifFocusTitle' : 'focus.notifBreakTitle');
   const body = translate(language, phase === 'focus' ? 'focus.phaseDoneFocus' : 'focus.phaseDoneBreak');
-  void scheduleOneOff(NOTIF_ID, title, body, new Date(endsAt), '/focus');
+  if (notifyFor('focus')) void scheduleOneOff(NOTIF_ID, title, body, new Date(endsAt), '/focus');
 }
 
 export function remainingMs(timer: FocusTimer, now = Date.now()) {

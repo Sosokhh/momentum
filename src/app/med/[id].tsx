@@ -10,13 +10,17 @@ import { Banner, Button, Card, IconButton, Screen, Section, Sheet, Txt, WeekdayP
 import { addDays, isTime, minutesToTime, timeOf, timeToMinutes, todayKey, uid } from '@/lib/dates';
 import { deleteMed } from '@/lib/deletes';
 import { useI18n } from '@/lib/i18n';
-import { doseLabel, activate, adherence, applyEdit, canActivate, discontinue, guidanceFor, pause, resume, scheduleOn, windowsValid, ANY_TIME, ANY_TIME_REMINDER, DAY_PART_IDS, DAY_PARTS, dayPartOf, isAnyTimeMed, type DayPart } from '@/lib/meds';
+import { doseLabel, activate, adherence, applyEdit, canActivate, discontinue, guidanceFor, pause, resume, scheduleOn, windowsValid, TIMING_TOLERANCE_MIN, ANY_TIME, ANY_TIME_REMINDER, DAY_PART_IDS, DAY_PARTS, dayPartOf, isAnyTimeMed, partSpanOf, spanWindow, type DayPart } from '@/lib/meds';
 import { MED_UNITS } from '@/lib/seed';
 import { getState, useStore } from '@/lib/store';
 import { space, useTheme } from '@/lib/theme';
 import type { Frequency, MealRelation, Med, MedKind, TimeHM } from '@/lib/types';
 
 type Timing = 'exact' | 'range' | 'parts' | 'anyTime';
+
+function isSpanMed(med: Med): boolean {
+  return med.times.length === 1 && !!partSpanOf(med.times[0], med.windowEnds?.[med.times[0]]);
+}
 
 function defaultWindowEnd(start: TimeHM): TimeHM {
   return minutesToTime(Math.min(timeToMinutes(start) + 120, 1439));
@@ -66,8 +70,9 @@ export default function MedEditor() {
     const ends = existing?.windowEnds;
     if (!ends || !existing) return 'exact';
     if (isAnyTimeMed(existing)) return 'anyTime';
-    return existing.times.every((time) => dayPartOf(time, ends[time])) ? 'parts' : 'range';
+    return existing.times.every((time) => dayPartOf(time, ends[time])) || isSpanMed(existing) ? 'parts' : 'range';
   });
+  const [partsOnce, setPartsOnce] = useState(() => !!existing && isSpanMed(existing));
   const [doseOpen, setDoseOpen] = useState(false);
   const [daysOpen, setDaysOpen] = useState(false);
   const set = (patch: Partial<Med>) => setForm((f) => ({ ...f, ...patch }));
@@ -141,6 +146,7 @@ export default function MedEditor() {
   const mealOptions = (['before', 'with', 'after', 'any'] as MealRelation[]).map((m) => ({ value: m, label: d.meds.meals[m] }));
   const freqOptions = (['daily', 'weekdays', 'interval'] as Frequency[]).map((f) => ({ value: f, label: d.meds.frequencies[f] }));
   const intervalOptions = [...new Set([2, 3, 4, 5, 7, 10, 14, 21, 28, 30, form.intervalDays])].sort((a, b) => a - b).map((n) => ({ value: n, label: t('meds.everyDays', { n }) }));
+  const toleranceOptions = [...new Set([0, 5, 10, 15, 20, 30, 45, 60, 90, 120, form.onTimeMin ?? TIMING_TOLERANCE_MIN])].sort((a, b) => a - b).map((n) => ({ value: n, label: n === 0 ? t('meds.toleranceExact') : t('meds.toleranceValue', { n }) }));
   const snoozeOptions = [...new Set([5, 10, 15, 20, 30, 45, 60, 90, 120, form.snoozeMin])].sort((a, b) => a - b).map((n) => ({ value: n, label: `${n} ${t('common.minShort')}` }));
   const usesRange = timing !== 'exact';
   const timingLabels: Record<Timing, string> = { exact: t('meds.timingExact'), parts: t('meds.timingParts'), range: t('meds.timingRange'), anyTime: t('meds.timingAnyTime') };
@@ -153,7 +159,40 @@ export default function MedEditor() {
     if (next === 'anyTime') set({ times: [ANY_TIME.start], windowEnds: { [ANY_TIME.start]: ANY_TIME.end }, remindAt: form.remindAt ?? ANY_TIME_REMINDER });
     if (next === 'parts') set({ times: [DAY_PARTS.morning.start], windowEnds: { [DAY_PARTS.morning.start]: DAY_PARTS.morning.end } });
   };
+  const selectedParts = DAY_PART_IDS.map((_, i) => i).filter((i) => {
+    const { start } = DAY_PARTS[DAY_PART_IDS[i]];
+    return form.times.some((time) => {
+      const end = form.windowEnds?.[time];
+      const span = partSpanOf(time, end);
+      if (span) return i >= span.from && i <= span.to;
+      return time === start && dayPartOf(time, end) === DAY_PART_IDS[i];
+    });
+  });
+  const setSpan = (from: number, to: number) => {
+    const { time, until } = spanWindow(from, to);
+    set({ times: [time], windowEnds: { [time]: until } });
+  };
+  const setSeparate = (indexes: number[]) => {
+    const ends = Object.fromEntries(indexes.map((i) => [DAY_PARTS[DAY_PART_IDS[i]].start, DAY_PARTS[DAY_PART_IDS[i]].end]));
+    set({ times: Object.keys(ends).sort(), windowEnds: ends });
+  };
+  const changePartsOnce = (once: boolean) => {
+    setPartsOnce(once);
+    if (selectedParts.length === 0) return;
+    if (once) setSpan(selectedParts[0], selectedParts[selectedParts.length - 1]);
+    else setSeparate(selectedParts);
+  };
   const togglePart = (part: DayPart) => {
+    if (partsOnce) {
+      const i = DAY_PART_IDS.indexOf(part);
+      const lo = selectedParts[0];
+      const hi = selectedParts[selectedParts.length - 1];
+      if (lo === undefined || hi === undefined) return setSpan(i, i);
+      if (i < lo || i > hi) return setSpan(Math.min(lo, i), Math.max(hi, i));
+      if (lo === hi) return set({ times: [], windowEnds: {} });
+      if (i === lo) return setSpan(lo + 1, hi);
+      return setSpan(lo, i === hi ? hi - 1 : i);
+    }
     const { start, end } = DAY_PARTS[part];
     const ends = { ...form.windowEnds };
     if (ends[start] === end) delete ends[start];
@@ -212,6 +251,7 @@ export default function MedEditor() {
         ) : null}
         {form.frequency === 'interval' ? <FormPicker label={t('meds.every')} value={form.intervalDays} options={intervalOptions} onChange={(intervalDays) => set({ intervalDays })} /> : null}
         <FormPicker<Timing> label={t('meds.timing')} value={timing} options={timingOptions} onChange={setTiming} />
+        {timing === 'parts' ? <FormSwitch label={t('meds.partsOnce')} hint={t('meds.partsOnceHint')} value={partsOnce} onChange={changePartsOnce} /> : null}
         {timing === 'parts'
           ? DAY_PART_IDS.map((part) => (
               <FormRow
@@ -220,7 +260,7 @@ export default function MedEditor() {
                 value={`${DAY_PARTS[part].start}–${DAY_PARTS[part].end}`}
                 chevron={false}
                 onPress={() => togglePart(part)}
-                right={<Ionicons name={form.windowEnds?.[DAY_PARTS[part].start] === DAY_PARTS[part].end ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={form.windowEnds?.[DAY_PARTS[part].start] === DAY_PARTS[part].end ? c.accent : c.textFaint} />}
+                right={<Ionicons name={selectedParts.includes(DAY_PART_IDS.indexOf(part)) ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={selectedParts.includes(DAY_PART_IDS.indexOf(part)) ? c.accent : c.textFaint} />}
               />
             ))
           : null}
@@ -234,8 +274,14 @@ export default function MedEditor() {
           ];
         })}
         {timing === 'exact' || timing === 'range' ? <FormRow label={`+ ${t('meds.fields.addTime')}`} color={c.accent} chevron={false} onPress={addTime} /> : null}
+        {timing === 'anyTime' ? null : <FormPicker<number> label={t('meds.tolerance')} value={form.onTimeMin ?? TIMING_TOLERANCE_MIN} options={toleranceOptions} onChange={(onTimeMin) => set({ onTimeMin })} />}
         <FormPicker label={t('meds.meal')} value={form.meal} options={mealOptions} onChange={(meal) => set({ meal })} />
       </FormGroup>
+      {timing === 'anyTime' ? null : (
+        <Txt v="caption" style={{ marginTop: 6, marginLeft: space.xs }}>
+          {t('meds.toleranceHint')}
+        </Txt>
+      )}
       {!windowsValid(cleanForm) ? (
         <Txt v="caption" color={c.danger} style={{ marginTop: 6, marginLeft: space.xs }}>
           {t('meds.rangeInvalid')}

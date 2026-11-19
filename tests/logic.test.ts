@@ -128,8 +128,11 @@ async function main() {
   });
 
   await test('a part of day is a named range and needs no exact time', () => {
-    const names = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening', night: 'Night' };
+    const names = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening', night: 'Night', anyTime: 'Any time', or: 'or' };
     assert.equal(slotLabel('08:00', '12:00', names), 'Morning');
+    assert.equal(slotLabel('17:00', '23:59', names), 'Evening or Night');
+    assert.equal(slotLabel('12:00', '23:59', names), 'Afternoon–Night');
+    assert.equal(slotLabel('17:00', '23:59'), '17:00–23:59');
     assert.equal(slotLabel('08:00', '12:00'), '08:00–12:00');
     assert.equal(slotLabel('08:00', '11:00', names), '08:00–11:00');
     assert.equal(slotLabel('08:00', null, names), '08:00');
@@ -165,6 +168,9 @@ async function main() {
     assert.deepEqual(doseTiming(today, '08:00', null, time('06:45')), { kind: 'early', minutes: 75 });
     assert.deepEqual(doseTiming(today, '09:00', '11:00', time('11:20')), { kind: 'onTime', minutes: 0 });
     assert.deepEqual(doseTiming(today, '09:00', '11:00', time('12:10')), { kind: 'late', minutes: 70 });
+    assert.deepEqual(doseTiming(today, '08:00', null, time('08:25'), 10), { kind: 'late', minutes: 25 });
+    assert.deepEqual(doseTiming(today, '08:00', null, time('09:25'), 90), { kind: 'onTime', minutes: 0 });
+    assert.deepEqual(doseTiming(today, '08:00', null, time('07:59'), 0), { kind: 'early', minutes: 1 });
   });
 
   await test('a skipped dose keeps its reason, and typed reasons are saved newest first without duplicates', () => {
@@ -328,6 +334,42 @@ async function main() {
     assert.equal(N.scheduled.has(id), false);
   });
 
+  await test('a dose marked before its time gets no reminder today, and the daily one returns afterwards', async () => {
+    const time = hoursFromNow(1);
+    if (time < timeOf(new Date())) return;
+    const med = activate({ ...getState().meds['seed-vitd'], id: 'early-med', dose: '1', times: [time], frequency: 'daily', endDate: '', remindersEnabled: true });
+    getState().put('meds', med);
+    await syncNotifications();
+    assert.ok(N.scheduled.has(`med:early-med:daily:${time}`));
+    recordDose(med, today, time, 'taken', { takenAt: Date.now() });
+    await syncNotifications();
+    const ids = medIds().filter((k) => k.startsWith('med:early-med:'));
+    assert.equal(ids.includes(`med:early-med:daily:${time}`), false);
+    assert.equal(ids.some((k) => k.includes(today)), false);
+    assert.ok(ids.includes(`med:early-med:${addDays(today, 1)}:${time}`));
+    assert.equal(ids.length, 7);
+    clearDose(med, today, time);
+    await syncNotifications();
+    assert.ok(N.scheduled.has(`med:early-med:daily:${time}`));
+    getState().remove('meds', 'early-med');
+    await syncNotifications();
+  });
+
+  await test('muting a module removes its reminders and unmuting brings them back', async () => {
+    const med = activate({ ...getState().meds['seed-vitd'], id: 'mute-med', dose: '1', times: ['13:00'], frequency: 'daily', endDate: '', remindersEnabled: true });
+    getState().put('meds', med);
+    await syncNotifications();
+    assert.ok(N.scheduled.has('med:mute-med:daily:13:00'));
+    getState().updateSettings({ mutedNotifications: ['meds'] });
+    await syncNotifications();
+    assert.deepEqual(medIds(), []);
+    getState().updateSettings({ mutedNotifications: [] });
+    await syncNotifications();
+    assert.ok(N.scheduled.has('med:mute-med:daily:13:00'));
+    getState().remove('meds', 'mute-med');
+    await syncNotifications();
+  });
+
   await test('an any-time dose has one reminder at its own time and no start-of-day one', async () => {
     const med = activate({ ...getState().meds['seed-vitd'], id: 'any-med', dose: '1', times: ['00:00'], windowEnds: { '00:00': '23:59' }, remindAt: '21:15', frequency: 'daily', endDate: '', remindersEnabled: true });
     getState().put('meds', med);
@@ -344,6 +386,50 @@ async function main() {
     assert.equal(N.scheduled.has(id), false);
     getState().remove('meds', 'any-med');
     await syncNotifications();
+  });
+
+  await test('reminders due at the same minute arrive as one notification', async () => {
+    const base = { ...getState().meds['seed-vitd'], frequency: 'daily' as const, endDate: '', remindersEnabled: true, windowEnds: {} };
+    const a = activate({ ...base, id: 'grp-a', name: 'Alpha', dose: '1', times: ['05:41'] });
+    const b = activate({ ...base, id: 'grp-b', name: 'Beta', dose: '2', times: ['05:41'] });
+    getState().put('meds', a);
+    getState().put('meds', b);
+    getState().put('habits', { ...getState().habits['hb-sleep'], id: 'grp-h', name: 'Gamma', reminder: '05:41', reminderDays: [], archived: false });
+    await syncNotifications();
+    const ids = [...N.scheduled.keys()].filter((k) => k.includes('05:41') || k.startsWith('habit:grp-h'));
+    assert.deepEqual(ids, ['group:daily:05:41']);
+    const group = N.scheduled.get('group:daily:05:41')!;
+    assert.equal(group.trigger.type, 'daily');
+    assert.ok(String(group.content.title).includes('3'));
+    assert.deepEqual(String(group.content.body).split('\n').sort(), ['Alpha — 1 ' + a.unit, 'Beta — 2 ' + b.unit, 'Gamma'].map((x) => x.trim()).sort());
+
+    getState().remove('habits', 'grp-h');
+    await syncNotifications();
+    const meds = N.scheduled.get('group:daily:05:41')!;
+    assert.equal((meds.content.data as { kind: string }).kind, 'doseGroup');
+    assert.equal(meds.content.categoryIdentifier, 'doseGroup');
+    const tomorrow = addDays(today, 1);
+    await handleResponse({
+      actionIdentifier: 'TAKE_ALL',
+      notification: { date: at(tomorrow, '05:41').getTime(), request: { identifier: 'group:daily:05:41', content: { data: meds.content.data as Record<string, unknown> } } },
+    });
+    assert.equal(getState().doseLogs[`grp-a|${tomorrow}|05:41`].status, 'taken');
+    assert.equal(getState().doseLogs[`grp-b|${tomorrow}|05:41`].status, 'taken');
+    getState().remove('doseLogs', `grp-a|${tomorrow}|05:41`, `grp-b|${tomorrow}|05:41`);
+
+    const weekday = activate({ ...base, id: 'grp-w', name: 'Weekly', dose: '1', times: ['05:41'], frequency: 'weekdays', weekdays: [weekdayOf(tomorrow)] });
+    getState().put('meds', weekday);
+    await syncNotifications();
+    const tomorrowGroup = N.scheduled.get(`group:${tomorrow}:05:41`)!;
+    assert.ok(String(tomorrowGroup.content.body).includes('Weekly'));
+    assert.ok(String(tomorrowGroup.content.title).includes('3'));
+    const dayAfter = N.scheduled.get(`group:${addDays(today, 2)}:05:41`)!;
+    assert.equal(String(dayAfter.content.body).includes('Weekly'), false);
+    assert.equal(N.scheduled.has('group:daily:05:41'), false);
+
+    getState().remove('meds', 'grp-a', 'grp-b', 'grp-w');
+    await syncNotifications();
+    assert.equal([...N.scheduled.keys()].some((k) => k.startsWith('group:')), false);
   });
 
   await test('old ski goals and the season date move into one preparation, without touching entries', () => {

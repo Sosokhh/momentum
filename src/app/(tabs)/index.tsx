@@ -122,16 +122,17 @@ export default function Home() {
     { id: 'meds', icon: 'medkit', color: c.meds, bg: c.medsSoft, status: '' },
     { id: 'habits', icon: 'checkmark-circle', color: c.accent, bg: c.accentSoft, status: '' },
     { id: 'progress', icon: 'stats-chart', color: c.info, bg: c.infoSoft, status: '' },
+    { id: 'recovery', icon: 'leaf', color: c.success, bg: c.successSoft, status: '' },
     { id: 'badges', icon: 'ribbon', color: c.focus, bg: c.focusSoft, status: t('badges.days', { count: streak.current }) },
   ];
   const hour = new Date(now).getHours();
   const greeting = hour >= 5 && hour < 12 ? t('home.greetingMorning') : hour < 18 ? t('home.greetingDay') : t('home.greetingEvening');
   const name = settings.userName.trim();
-  const title = name ? `${greeting}, ${name}` : greeting;
 
   return (
     <Screen
-      title={title}
+      overline={name ? greeting : undefined}
+      title={name || greeting}
       right={
         <>
           <Pressable
@@ -262,7 +263,7 @@ export default function Home() {
         </Card>
       ) : null}
 
-      <Section title={t('more.title')} action={<Button small kind="ghost" icon="options-outline" label={t('tools.edit')} onPress={() => router.push('/tools')} />}>
+      <Section title={t('more.title')} action={<Button small kind="ghost" icon="options-outline" label={t('common.edit')} onPress={() => router.push('/tools')} />}>
         <Card list>
           {tools
             .filter((tool) => !bar.includes(tool.id) && on(tool.id))

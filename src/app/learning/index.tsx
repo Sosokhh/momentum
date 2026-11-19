@@ -6,7 +6,8 @@ import { View } from 'react-native';
 import { MiniBar } from '@/components/charts';
 import { PickerSheet } from '@/components/form';
 import { newTopic, TopicBadge, TopicSheet } from '@/components/learn';
-import { Button, Card, IconButton, Row, Screen, Section, Txt, SheetPresence } from '@/components/ui';
+import { RingSummary, TopicsSummary, WeekSummary, type LearnSummaryStyle } from '@/components/learn-summary';
+import { Button, Card, IconBadge, IconButton, Row, Screen, Section, Segmented, Txt, SheetPresence } from '@/components/ui';
 import { todayKey } from '@/lib/dates';
 import { useI18n } from '@/lib/i18n';
 import { lastStudied, minutesBetween, sortedTopics, topicColors, weekRange } from '@/lib/learn';
@@ -14,10 +15,11 @@ import { getState, useStore } from '@/lib/store';
 import { space, useTheme } from '@/lib/theme';
 import type { LearnTopic } from '@/lib/types';
 
+const SUMMARY_STYLES: LearnSummaryStyle[] = ['ring', 'week', 'topics'];
 const GOAL_OPTIONS = [10, 15, 20, 30, 45, 60, 90, 120, 180];
 
 export default function LearningList() {
-  const { t, fmtMin, fmtDate } = useI18n();
+  const { t, d, fmtMin, fmtDate } = useI18n();
   const { c } = useTheme();
   const topics = useStore((s) => s.learnTopics);
   const sessionMap = useStore((s) => s.learnSessions);
@@ -29,34 +31,22 @@ export default function LearningList() {
   const [from, to] = weekRange(today);
   const sessions = Object.values(sessionMap);
   const list = sortedTopics(topics);
-  const todayMin = minutesBetween(sessions, today, today);
-  const weekMin = minutesBetween(sessions, from, to);
+  const summaryStyle = useStore((s) => s.settings.learnSummary ?? 'week');
+  const summaryProps = { sessions, topics, goal, today, weekStart: from };
   const add = () => setEditing(newTopic(list.length));
 
   return (
-    <Screen back title={t('learning.title')} right={
+    <Screen back title={t('learning.title')} titleIcon={<IconBadge icon="book" color={c.learn} bg={c.learnSoft} />} right={
         <>
           <IconButton icon="options-outline" onPress={() => setGoalOpen(true)} label={t('trading.dailyGoal')} />
           <IconButton icon="add" filled onPress={add} label={t('learning.addTopic')} />
         </>
       }
     >
-      <Card style={{ gap: space.md }}>
-        <Row style={{ alignItems: 'flex-start' }}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <Txt v="caption">{t('learning.today')}</Txt>
-            <Txt style={{ fontSize: 28, fontWeight: '700', lineHeight: 34 }}>{fmtMin(todayMin)}</Txt>
-          </View>
-          <View style={{ flex: 1, gap: 2 }}>
-            <Txt v="caption">{t('learning.thisWeek')}</Txt>
-            <Txt style={{ fontSize: 28, fontWeight: '700', lineHeight: 34 }}>{fmtMin(weekMin)}</Txt>
-          </View>
-        </Row>
-        <MiniBar value={todayMin / Math.max(1, goal)} color={todayMin >= goal ? c.success : c.learn} />
-        <Txt v="caption">
-          {t('learning.dailyGoal')} · {fmtMin(goal)}
-        </Txt>
-      </Card>
+      <View style={{ gap: space.sm }}>
+        <Segmented<LearnSummaryStyle> value={summaryStyle} onChange={(learnSummary) => getState().updateSettings({ learnSummary })} options={SUMMARY_STYLES.map((value) => ({ value, label: d.learning.summaryStyles[value] }))} />
+        {summaryStyle === 'ring' ? <RingSummary {...summaryProps} /> : summaryStyle === 'week' ? <WeekSummary {...summaryProps} /> : <TopicsSummary {...summaryProps} />}
+      </View>
 
       <Section title={t('learning.topics')}>
         {list.length === 0 ? (

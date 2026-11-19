@@ -66,7 +66,7 @@ export const DAY_PARTS = {
 
 export type DayPart = keyof typeof DAY_PARTS;
 export const DAY_PART_IDS = Object.keys(DAY_PARTS) as DayPart[];
-export type SlotNames = Record<DayPart | 'anyTime', string>;
+export type SlotNames = Record<DayPart | 'anyTime' | 'or', string>;
 
 export const ANY_TIME = { start: '00:00', end: '23:59' } as const;
 export const ANY_TIME_REMINDER: TimeHM = '20:00';
@@ -83,6 +83,16 @@ export function dayPartOf(time: TimeHM, until?: TimeHM | null): DayPart | null {
   return DAY_PART_IDS.find((id) => DAY_PARTS[id].start === time && DAY_PARTS[id].end === until) ?? null;
 }
 
+export function partSpanOf(time: TimeHM, until?: TimeHM | null): { from: number; to: number } | null {
+  const from = DAY_PART_IDS.findIndex((id) => DAY_PARTS[id].start === time);
+  const to = DAY_PART_IDS.findIndex((id) => DAY_PARTS[id].end === until);
+  return from >= 0 && to > from ? { from, to } : null;
+}
+
+export function spanWindow(from: number, to: number): { time: TimeHM; until: TimeHM } {
+  return { time: DAY_PARTS[DAY_PART_IDS[from]].start, until: DAY_PARTS[DAY_PART_IDS[to]].end };
+}
+
 export function doseLabel(dose: string, unit: string): string {
   return dose.trim() ? `${dose.trim()} ${unit}`.trim() : '';
 }
@@ -91,6 +101,12 @@ export function slotLabel(time: TimeHM, until?: TimeHM | null, partNames?: SlotN
   if (partNames && isAnyTime(time, until)) return partNames.anyTime;
   const part = partNames ? dayPartOf(time, until) : null;
   if (part && partNames) return partNames[part];
+  const span = partNames ? partSpanOf(time, until) : null;
+  if (span && partNames) {
+    const first = partNames[DAY_PART_IDS[span.from]];
+    const last = partNames[DAY_PART_IDS[span.to]];
+    return span.to - span.from === 1 ? `${first} ${partNames.or} ${last}` : `${first}–${last}`;
+  }
   return until ? `${time}–${until}` : time;
 }
 
@@ -159,10 +175,10 @@ export const TIMING_TOLERANCE_MIN = 30;
 
 export type DoseTiming = { kind: 'early' | 'onTime' | 'late'; minutes: number };
 
-export function doseTiming(date: DateKey, time: TimeHM, until: TimeHM | null, takenAt: number): DoseTiming {
+export function doseTiming(date: DateKey, time: TimeHM, until: TimeHM | null, takenAt: number, toleranceMin = TIMING_TOLERANCE_MIN): DoseTiming {
   const start = at(date, time).getTime();
   const end = until ? at(date, until).getTime() : start;
-  const tolerance = TIMING_TOLERANCE_MIN * 60000;
+  const tolerance = toleranceMin * 60000;
   if (takenAt < start - tolerance) return { kind: 'early', minutes: Math.round((start - takenAt) / 60000) };
   if (takenAt > end + tolerance) return { kind: 'late', minutes: Math.round((takenAt - end) / 60000) };
   return { kind: 'onTime', minutes: 0 };

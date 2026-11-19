@@ -60,7 +60,7 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "test": "MOMENTUM_TEST_DB=$(mktemp -t momentum-test) && rm -f $MOMENTUM_TEST_DB && export MOMENTUM_TEST_DB && tsx --tsconfig tests/tsconfig.json tests/logic.test.ts && tsx --tsconfig tests/tsconfig.json tests/restart.test.ts && rm -f $MOMENTUM_TEST_DB && tsx --tsconfig tests/tsconfig.json tests/finance.test.ts && rm -f $MOMENTUM_TEST_DB && tsx --tsconfig tests/tsconfig.json tests/focus.test.ts && rm -f $MOMENTUM_TEST_DB && tsx --tsconfig tests/tsconfig.json tests/streak.test.ts && rm -f $MOMENTUM_TEST_DB && tsx --tsconfig tests/tsconfig.json tests/pin.test.ts && rm -f $MOMENTUM_TEST_DB && tsx --tsconfig tests/tsconfig.json tests/learn.test.ts && rm -f $MOMENTUM_TEST_DB && tsx --tsconfig tests/tsconfig.json tests/nutrition.test.ts"
+    "test": "MOMENTUM_TEST_DB=$(mktemp -t momentum-test) && rm -f $MOMENTUM_TEST_DB && export MOMENTUM_TEST_DB && tsx --tsconfig tests/tsconfig.json tests/logic.test.ts && tsx --tsconfig tests/tsconfig.json tests/restart.test.ts && rm -f $MOMENTUM_TEST_DB && tsx --tsconfig tests/tsconfig.json tests/finance.test.ts && rm -f $MOMENTUM_TEST_DB && tsx --tsconfig tests/tsconfig.json tests/focus.test.ts && rm -f $MOMENTUM_TEST_DB && tsx --tsconfig tests/tsconfig.json tests/streak.test.ts && rm -f $MOMENTUM_TEST_DB && tsx --tsconfig tests/tsconfig.json tests/pin.test.ts && rm -f $MOMENTUM_TEST_DB && tsx --tsconfig tests/tsconfig.json tests/learn.test.ts && rm -f $MOMENTUM_TEST_DB && tsx --tsconfig tests/tsconfig.json tests/nutrition.test.ts && rm -f $MOMENTUM_TEST_DB && tsx --tsconfig tests/tsconfig.json tests/recovery.test.ts"
   },
   "private": true
 }

@@ -5,7 +5,7 @@ import { Alert, Pressable, Text, View } from 'react-native';
 import Animated, { ZoomIn, ZoomOut } from 'react-native-reanimated';
 
 import { Button, Card, Field, IconBadge, IconButton, ListRow, Sheet, TimeField, Txt, tap, type IconName, SheetPresence } from '@/components/ui';
-import { at, isEditableDay, timeOf, weekdayOf } from '@/lib/dates';
+import { at, isEditableDay, timeOf, toKey, weekdayOf } from '@/lib/dates';
 import { habitLogId, habitPeriod, isHabitDone, onceDoneLog, periodProgress, postponeActivity, setActivityStatus, setHabit, toggleHabit, toggleOnceGoal } from '@/lib/domain';
 import { SwipeToDelete } from '@/components/swipe-delete';
 import { deleteActivity, deleteHabit, deleteMed } from '@/lib/deletes';
@@ -19,7 +19,7 @@ import type { Habit, HabitLog, MedKind } from '@/lib/types';
 
 type Mark = 'done' | 'skipped' | 'open' | 'due';
 
-function CheckCircle({ mark, onPress, label, color, disabled }: { mark: Mark; onPress: () => void; label: string; color?: string; disabled?: boolean }) {
+function CheckCircle({ mark, onPress, onLongPress, label, color, disabled }: { mark: Mark; onPress: () => void; onLongPress?: () => void; label: string; color?: string; disabled?: boolean }) {
   const { c } = useTheme();
   const tint = color ?? c.accent;
   const filled = mark === 'done';
@@ -34,6 +34,14 @@ function CheckCircle({ mark, onPress, label, color, disabled }: { mark: Mark; on
         tap();
         onPress();
       }}
+      onLongPress={
+        onLongPress
+          ? () => {
+              tap();
+              onLongPress();
+            }
+          : undefined
+      }
       style={{
         width: 28,
         height: 28,
@@ -60,6 +68,7 @@ function ItemRow({
   mark,
   color,
   onCheck,
+  onCheckLong,
   checkLabel,
   title,
   meta,
@@ -73,6 +82,7 @@ function ItemRow({
   mark: Mark;
   color?: string;
   onCheck: () => void;
+  onCheckLong?: () => void;
   checkLabel: string;
   title: string;
   meta: string;
@@ -94,7 +104,7 @@ function ItemRow({
         paddingVertical: space.md,
       }}
     >
-      <CheckCircle mark={mark} onPress={onCheck} label={checkLabel} color={color} disabled={locked} />
+      <CheckCircle mark={mark} onPress={onCheck} onLongPress={onCheckLong} label={checkLabel} color={color} disabled={locked} />
       <Pressable onPress={onOpen} style={{ flex: 1, gap: 2 }}>
         <Txt numberOfLines={2} color={mark === 'done' || mark === 'skipped' ? c.textDim : c.text} style={{ textDecorationLine: struck ? 'line-through' : 'none' }}>
           {title}
@@ -245,6 +255,10 @@ function SkipSheet({ title, onSkip, onClose }: { title: string; onSkip: (reason:
   );
 }
 
+function notAfterNow(ms: number): number {
+  return Math.min(ms, Date.now());
+}
+
 export function DoseRow({ item }: { item: DoseItem }) {
   const { t, d, fmtMin } = useI18n();
   const { c } = useTheme();
@@ -259,7 +273,7 @@ export function DoseRow({ item }: { item: DoseItem }) {
         : state === 'skipped' && log?.skipReason
           ? `${t('status.skipped')} · ${log.skipReason}`
           : t(`status.${state}` as 'status.upcoming');
-  const timing = state === 'taken' && log?.takenAt ? doseTiming(item.date, item.time, item.until, log.takenAt) : null;
+  const timing = state === 'taken' && log?.takenAt ? doseTiming(item.date, item.time, item.until, log.takenAt, item.med.onTimeMin) : null;
   const timingText = timing && timing.kind !== 'onTime' ? t(timing.kind === 'early' ? 'meds.early' : 'meds.late', { time: fmtMin(timing.minutes) }) : null;
   const timingColor = timing?.kind === 'early' ? c.info : timing?.kind === 'late' ? c.warning : c.success;
   const statusColor = state === 'due' ? c.accent : state === 'unrecorded' ? (isEditableDay(item.date) ? c.warning : c.danger) : state === 'snoozed' ? c.info : undefined;
@@ -272,6 +286,14 @@ export function DoseRow({ item }: { item: DoseItem }) {
     close();
     fn();
   };
+  const pickTakenTime = () => {
+    setTakenTime(timeOf(log?.takenAt ?? notAfterNow(at(item.date, item.time).getTime())));
+    setSheet('time');
+  };
+  const saveTakenTime = (time: string) => {
+    void markDose(med, item.date, item.time, 'taken', notAfterNow(at(item.date, time).getTime()));
+    close();
+  };
   return (
     <>
       <SwipeToDelete name={med.name} body={t('meds.deleteConfirm')} onDelete={() => deleteMed(med.id)} enabled={isEditableDay(item.date)}>
@@ -280,6 +302,7 @@ export function DoseRow({ item }: { item: DoseItem }) {
           color={c.meds}
           checkLabel={t('meds.markTaken')}
           onCheck={() => (resolved ? setSheet('actions') : void markDose(med, item.date, item.time, 'taken'))}
+          onCheckLong={state === 'skipped' ? undefined : pickTakenTime}
           title={med.name}
           meta={meta}
           metaColor={statusColor}
@@ -297,20 +320,14 @@ export function DoseRow({ item }: { item: DoseItem }) {
               {resolved ? (
                 <>
                   {state === 'taken' ? (
-                    <ListRow
-                      icon="time-outline"
-                      title={t('meds.changeTakenTime')}
-                      onPress={() => {
-                        setTakenTime(log?.takenAt ? timeOf(log.takenAt) : item.time);
-                        setSheet('time');
-                      }}
-                    />
+                    <ListRow icon="time-outline" title={t('meds.changeTakenTime')} onPress={pickTakenTime} />
                   ) : null}
                   <ListRow icon="arrow-undo-outline" title={t('meds.undo')} onPress={act(() => clearDose(med, item.date, item.time))} />
                 </>
               ) : (
                 <>
                   <ListRow icon="checkmark-circle-outline" iconColor={c.success} title={t('meds.markTaken')} onPress={act(() => void markDose(med, item.date, item.time, 'taken'))} />
+                  <ListRow icon="time-outline" title={t('meds.takenOtherTime')} onPress={pickTakenTime} />
                   {state === 'upcoming' ? null : <ListRow icon="alarm-outline" title={t('meds.snooze')} onPress={act(() => void snoozeDose(med, item.date, item.time))} />}
                   <ListRow icon="remove-circle-outline" title={t('meds.markSkipped')} onPress={() => setSheet('skip')} />
                 </>
@@ -337,17 +354,13 @@ export function DoseRow({ item }: { item: DoseItem }) {
           <Sheet
             visible
             onClose={close}
-            title={t('meds.changeTakenTime')}
-            footer={
-              <Button
-                label={t('common.save')}
-                onPress={() => {
-                  void markDose(med, item.date, item.time, 'taken', at(item.date, takenTime).getTime());
-                  close();
-                }}
-              />
-            }
+            title={state === 'taken' ? t('meds.changeTakenTime') : t('meds.whenTaken')}
+            footer={<Button label={t('common.save')} onPress={() => saveTakenTime(takenTime)} />}
           >
+            <Card list style={{ marginBottom: space.lg }}>
+              <ListRow icon="alarm-outline" title={t('meds.atScheduled', { time: item.time })} onPress={() => saveTakenTime(item.time)} />
+              {item.date === toKey(new Date()) ? <ListRow icon="flash-outline" title={t('meds.takenNow')} onPress={() => saveTakenTime(timeOf(new Date()))} /> : null}
+            </Card>
             <TimeField label={t('common.time')} value={takenTime} onChange={setTakenTime} />
           </Sheet>
         )}

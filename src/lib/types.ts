@@ -9,6 +9,7 @@ export type PageBgRotate = 'off' | 'hour' | 'sixHours' | 'day' | 'week';
 export type MedKind = 'rx' | 'otc' | 'vitamin' | 'supplement' | 'ointment' | 'drops' | 'syrup' | 'spray' | 'injection' | 'otherMed';
 export type MealRelation = 'before' | 'with' | 'after' | 'any';
 export type Frequency = 'daily' | 'weekdays' | 'interval';
+export type NotifyModule = 'meds' | 'habits' | 'social' | 'focus';
 export type MedStatus = 'draft' | 'active' | 'paused' | 'discontinued';
 
 export interface MedSchedule {
@@ -34,6 +35,7 @@ export interface Med {
   times: TimeHM[];
   windowEnds?: Record<TimeHM, TimeHM>;
   remindAt?: TimeHM;
+  onTimeMin?: number;
   frequency: Frequency;
   weekdays: number[];
   intervalDays: number;
@@ -295,6 +297,45 @@ export interface LearnTopic {
   weeklyGoalMin: number;
   journal: boolean;
   order: number;
+  createdAt: number;
+}
+
+export type UrgeTrigger = 'stress' | 'boredom' | 'lonely' | 'tired' | 'lateNight' | 'anxious' | 'other';
+
+export type RecoveryKind = 'smoking' | 'skinPicking' | 'nailBiting' | 'adult' | 'alcohol' | 'socialMedia' | 'gambling' | 'sugar';
+
+export interface RecoveryPerDay {
+  money?: number;
+  minutes?: number;
+  count?: number;
+  unit?: string;
+  unitPrice?: number;
+}
+
+export interface Recovery {
+  id: string;
+  name: string;
+  icon: string;
+  color: LearnColor;
+  startedAt: number;
+  reasons: string[];
+  alternatives: string[];
+  customTriggers?: string[];
+  perDay?: RecoveryPerDay;
+  kind?: RecoveryKind;
+  order: number;
+  createdAt: number;
+}
+
+export interface UrgeLog {
+  id: string;
+  recoveryId: string;
+  at: number;
+  date: DateKey;
+  relapse: boolean;
+  intensity: number;
+  triggers: string[];
+  note: string;
   createdAt: number;
 }
 
@@ -565,6 +606,7 @@ export interface Settings {
   setupComplete: boolean;
   appLock: boolean;
   notificationSound: boolean;
+  mutedNotifications?: NotifyModule[];
   showMedGuidance: boolean;
   focusMin: number;
   breakMin: number;
@@ -601,6 +643,7 @@ export interface Settings {
   socialReminder: TimeHM;
   socialReminderEnabled: boolean;
   learnGoalMin: number;
+  learnSummary?: 'ring' | 'week' | 'topics';
   skipReasons: string[];
   skiSeasonDate: DateKey;
   displayCurrency: Currency;
@@ -644,6 +687,8 @@ export interface Collections {
   blockSelections: BlockSelection;
   blockSchedules: BlockSchedule;
   badges: EarnedBadge;
+  recoveries: Recovery;
+  urgeLogs: UrgeLog;
 }
 
 export type CollectionName = keyof Collections;
@@ -684,6 +729,8 @@ export const COLLECTION_NAMES: CollectionName[] = [
   'blockSelections',
   'blockSchedules',
   'badges',
+  'recoveries',
+  'urgeLogs',
 ];
 
 export type CollectionState = { [K in CollectionName]: Record<string, Collections[K]> };

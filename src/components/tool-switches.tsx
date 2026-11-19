@@ -14,6 +14,7 @@ const TOOL_COLOR: Record<string, keyof Palette> = {
   wealth: 'wealth',
   social: 'social',
   trading: 'learn',
+  recovery: 'success',
   badges: 'focus',
 };
 

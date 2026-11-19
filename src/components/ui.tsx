@@ -12,6 +12,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -44,8 +45,8 @@ export function tap() {
 
 type TxtVariant = 'title' | 'h1' | 'h2' | 'h3' | 'body' | 'dim' | 'caption' | 'label' | 'number';
 
-export function CountUp({ value, suffix = '', ...rest }: { value: number; suffix?: string } & Omit<ComponentProps<typeof Txt>, 'children'>) {
-  const shown = useCountUp(value);
+export function CountUp({ value, suffix = '', duration, ...rest }: { value: number; suffix?: string; duration?: number } & Omit<ComponentProps<typeof Txt>, 'children'>) {
+  const shown = useCountUp(value, duration);
   return (
     <Txt {...rest} style={[{ fontVariant: ['tabular-nums'] }, rest.style]}>
       {Math.round(shown)}
@@ -113,6 +114,8 @@ function useKeyboardOpen() {
 
 export function Screen({
   title,
+  titleIcon,
+  overline,
   subtitle,
   back,
   right,
@@ -122,6 +125,8 @@ export function Screen({
   contentStyle,
 }: {
   title?: string;
+  titleIcon?: ReactNode;
+  overline?: string;
   subtitle?: string;
   back?: boolean;
   right?: ReactNode;
@@ -177,15 +182,28 @@ export function Screen({
         <View style={styles.headerRow}>
           {back ? <IconButton icon="chevron-back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} /> : null}
           <View style={{ flex: 1, marginLeft: back ? space.xs : 0 }}>
-            {title ? (
-              <Txt v={back ? 'h1' : 'title'} numberOfLines={2}>
-                {title}
+            {overline ? (
+              <Txt v="dim" numberOfLines={2}>
+                {overline}
               </Txt>
+            ) : null}
+            {title && !overline ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+                {titleIcon}
+                <Txt v={back ? 'h1' : 'title'} numberOfLines={2} style={{ flexShrink: 1 }}>
+                  {title}
+                </Txt>
+              </View>
             ) : null}
             {subtitle ? <Txt v="dim">{subtitle}</Txt> : null}
           </View>
           {right ? <View style={styles.headerRight}>{right}</View> : null}
         </View>
+        {title && overline ? (
+          <Txt v="title" numberOfLines={2} style={{ marginTop: space.xs }}>
+            {title}
+          </Txt>
+        ) : null}
       </View>
     ) : (
       <View style={{ height: insets.top }} />
@@ -532,38 +550,19 @@ export function Stepper({ value, onChange, min = 0, max = 9999, step = 1, suffix
   );
 }
 
-const TOGGLE_TRAVEL = 18;
-
 export function Toggle({ value, onChange, disabled, label }: { value: boolean; onChange: (v: boolean) => void; disabled?: boolean; label?: string }) {
   const { c } = useTheme();
-  const on = useSharedValue(value ? 1 : 0);
-  useEffect(() => {
-    on.set(withTiming(value ? 1 : 0, { duration: 160, easing: Easing.out(Easing.cubic) }));
-  }, [value, on]);
-  const fill = useAnimatedStyle(() => ({ opacity: on.get() * 0.35 }));
-  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: on.get() * TOGGLE_TRAVEL }] }));
-  const thumbFill = useAnimatedStyle(() => ({ opacity: on.get() }));
   return (
-    <Pressable
-      accessibilityRole="switch"
-      aria-checked={value}
-      accessibilityLabel={label}
+    <Switch
+      value={value}
       disabled={disabled}
-      hitSlop={8}
-      onPress={() => {
+      accessibilityLabel={label}
+      onValueChange={(next) => {
         tap();
-        onChange(!value);
+        onChange(next);
       }}
-      style={{ width: 42, height: 24, justifyContent: 'center', opacity: disabled ? 0.45 : 1 }}
-    >
-      <View style={{ height: 18, borderRadius: 9, overflow: 'hidden', backgroundColor: c.textFaint }}>
-        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: c.surface }, thumbFill]} />
-        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: c.accent }, fill]} />
-      </View>
-      <Animated.View style={[styles.toggleThumb, thumb]}>
-        <Animated.View style={[StyleSheet.absoluteFill, { borderRadius: 12, backgroundColor: c.accent }, thumbFill]} />
-      </Animated.View>
-    </Pressable>
+      {...(Platform.OS === 'ios' ? {} : { trackColor: { false: c.textFaint, true: c.accent }, thumbColor: c.surface, activeThumbColor: c.surface })}
+    />
   );
 }
 
@@ -954,7 +953,6 @@ export const styles = StyleSheet.create({
   listRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md, minHeight: 52 },
   rowIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill, alignSelf: 'flex-start' },
-  toggleThumb: { position: 'absolute', left: 0, width: 24, height: 24, borderRadius: 12, backgroundColor: '#FAFAFA', shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 2 },
   sheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, flexShrink: 1, paddingHorizontal: space.gutter, paddingTop: space.sm },
   grabber: { width: 36, height: 5, borderRadius: 3, alignSelf: 'center', marginBottom: space.md },
 });

@@ -12,11 +12,12 @@ import { pickPageBackground, pickProfilePhoto, removeProfilePhoto } from '@/lib/
 import { exportBackup, pickBackup } from '@/lib/backup';
 import { useI18n } from '@/lib/i18n';
 import { navItem, toolEnabled } from '@/lib/nav';
-import { getPermission, openSystemSettings, requestPermission, scheduledCount, sendTest, syncNotifications, type PermissionState } from '@/lib/notifications';
+import { getPermission, NOTIFY_MODULES, openSystemSettings, requestPermission, scheduledCount, sendTest, syncNotifications, type PermissionState } from '@/lib/notifications';
+import { clearFocusNotices } from '@/lib/focus';
 import { getState, useStore } from '@/lib/store';
 import { space, useTheme } from '@/lib/theme';
 import { LOCKABLE_TOOLS } from '@/lib/tool-lock';
-import type { Language, PageBg, PageBgRotate, ThemePref } from '@/lib/types';
+import type { Language, NotifyModule, PageBg, PageBgRotate, ThemePref } from '@/lib/types';
 
 function ProfileSection() {
   const { t } = useI18n();
@@ -114,7 +115,7 @@ function GoalsSection() {
 }
 
 function NotificationsSection() {
-  const { t } = useI18n();
+  const { t, d } = useI18n();
   const settings = useStore((s) => s.settings);
   const [perm, setPerm] = useState<PermissionState>('undetermined');
   const [count, setCount] = useState(0);
@@ -129,7 +130,14 @@ function NotificationsSection() {
       refresh();
       Alert.alert(t('settings.resync'), t('settings.resynced', { count: n }));
     });
+  const muted = settings.mutedNotifications ?? [];
+  const modules = NOTIFY_MODULES.filter((module) => toolEnabled(module, settings.tools));
+  const setModule = (module: NotifyModule, on: boolean) => {
+    getState().updateSettings({ mutedNotifications: on ? muted.filter((x) => x !== module) : [...muted, module] });
+    if (module === 'focus' && !on) clearFocusNotices();
+  };
   return (
+    <>
     <FormGroup style={{ marginTop: 0 }} footer={t('settings.scheduledCount', { count })}>
       <FormRow
         label={t('settings.notifStatus')}
@@ -141,6 +149,12 @@ function NotificationsSection() {
       {perm === 'granted' ? <FormRow label={t('settings.resync')} icon="refresh" onPress={resync} /> : null}
       {perm === 'granted' ? <FormRow label={t('settings.testNotification')} icon="notifications-outline" onPress={() => void sendTest()} /> : null}
     </FormGroup>
+    <FormGroup title={t('settings.notifModules')} footer={t('settings.notifModulesHint')}>
+      {modules.map((module) => (
+        <FormSwitch key={module} label={t(navItem(module)!.label)} hint={d.settings.notifModuleHints[module]} value={!muted.includes(module)} onChange={(on) => setModule(module, on)} />
+      ))}
+    </FormGroup>
+    </>
   );
 }
 

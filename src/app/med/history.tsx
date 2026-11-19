@@ -17,7 +17,7 @@ export default function MedHistory() {
   const outcome = (item: DoseItem) => {
     if (item.state === 'skipped') return item.log?.skipReason ? { text: item.log.skipReason, color: undefined } : null;
     if (!item.log?.takenAt) return null;
-    const timing = doseTiming(item.date, item.time, item.until, item.log.takenAt);
+    const timing = doseTiming(item.date, item.time, item.until, item.log.takenAt, item.med.onTimeMin);
     const taken = t('meds.takenAt', { time: timeOf(item.log.takenAt) });
     if (timing.kind === 'onTime') return { text: taken, color: c.success };
     return { text: `${taken} · ${t(timing.kind === 'early' ? 'meds.early' : 'meds.late', { time: fmtMin(timing.minutes) })}`, color: timing.kind === 'early' ? c.info : c.warning };
