@@ -112,7 +112,7 @@ export default function HabitsTab() {
           icon="trophy"
           color={c.success}
           title={`${t('habits.onceAchieved')} · ${achieved.length}`}
-          action={<IconButton icon={showAchieved ? 'chevron-up' : 'chevron-down'} onPress={() => setShowAchieved(!showAchieved)} />}
+          action={<IconButton icon={showAchieved ? 'chevron-up' : 'chevron-down'} label={t(showAchieved ? 'common.hide' : 'common.show')} onPress={() => setShowAchieved(!showAchieved)} />}
         >
           {showAchieved ? (
             <Card list>
@@ -125,7 +125,7 @@ export default function HabitsTab() {
       ) : null}
 
       {archived.length > 0 ? (
-        <Section title={t('habits.archivedList')} action={<IconButton icon={showArchived ? 'chevron-up' : 'chevron-down'} onPress={() => setShowArchived(!showArchived)} />}>
+        <Section title={t('habits.archivedList')} action={<IconButton icon={showArchived ? 'chevron-up' : 'chevron-down'} label={t(showArchived ? 'common.hide' : 'common.show')} onPress={() => setShowArchived(!showArchived)} />}>
           {showArchived ? (
             <Card list>
               {archived.map((h, i) => (

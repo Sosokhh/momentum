@@ -1,5 +1,5 @@
 import { getBlocker } from './blocker';
-import { timeOf, timeToMinutes, toKey, uid, weekdayOf } from './dates';
+import { timeOf, timeToMinutes, toKey, tzOffset, uid, weekdayOf } from './dates';
 import { habitLogId, setHabit } from './domain';
 import { translate } from './i18n';
 import { syncFocusActivity } from './live-activity';
@@ -254,6 +254,7 @@ function logSession(minutes: number, completed: boolean) {
     id,
     date,
     startedAt,
+    tz: tzOffset(startedAt),
     minutes: Math.round(minutes),
     task: timer.task,
     completed,

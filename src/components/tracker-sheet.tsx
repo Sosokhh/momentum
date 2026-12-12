@@ -6,7 +6,7 @@ import { FormColorRow, FormGroup, FormIconRow, FormInput } from '@/components/fo
 import { Button, Row, Sheet, Txt, parseNum } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { getState, useStore } from '@/lib/store';
-import { useTheme } from '@/lib/theme';
+import { space, useTheme } from '@/lib/theme';
 import { deleteTracker, TRACKER_ICONS } from '@/lib/trackers';
 import type { Tracker } from '@/lib/types';
 
@@ -65,7 +65,7 @@ export function TrackerSheet({ tracker, onClose }: { tracker: Tracker | null; on
         <FormInput label={t('tracker.step')} value={step} onChangeText={setStep} keyboardType="decimal-pad" placeholder="1" />
       </FormGroup>
       {invalid ? (
-        <Txt v="caption" color={c.danger} style={{ marginTop: 6 }}>
+        <Txt v="caption" color={c.danger} style={{ marginTop: space.sm }}>
           {t('common.invalidNumber')}
         </Txt>
       ) : null}

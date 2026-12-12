@@ -1,7 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 
+import { Text } from '@/components/text';
 import type { IconName } from '@/components/ui';
 import type { BadgeDef } from '@/lib/streak';
 import { useTheme, type Palette } from '@/lib/theme';

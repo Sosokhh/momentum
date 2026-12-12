@@ -1,4 +1,4 @@
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import Svg, {
   Circle,
   Ellipse,
@@ -8,6 +8,7 @@ import Svg, {
   Rect,
 } from "react-native-svg";
 
+import { Text } from "@/components/text";
 import { useTheme } from "@/lib/theme";
 
 export type IntroArtKind =

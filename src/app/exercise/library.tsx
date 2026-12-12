@@ -77,11 +77,11 @@ export default function Library() {
 
       <Sheet visible={adding} onClose={() => setAdding(false)} title={t('training.newExercise')} footer={<Button label={t('common.save')} onPress={add} />}>
         <Field label={t('common.name')} value={name} onChangeText={setName} error={tried && !name.trim() ? t('common.required') : null} />
-        <Txt v="dim" style={{ marginBottom: 6 }}>
+        <Txt v="dim" style={{ marginBottom: space.sm }}>
           {t('training.fields.category')}
         </Txt>
         <ChipGroup<ExerciseCategory> value={category} onChange={setCategory} options={CATEGORIES.map((k) => ({ value: k, label: d.training.categories[k] }))} />
-        <Txt v="dim" style={{ marginVertical: 6 }}>
+        <Txt v="dim" style={{ marginVertical: space.sm }}>
           {t('training.fields.metric')}
         </Txt>
         <ChipGroup<ExerciseMetric> value={metric} onChange={setMetric} options={(['weight', 'reps', 'time', 'distance'] as ExerciseMetric[]).map((k) => ({ value: k, label: d.training.metrics[k] }))} />

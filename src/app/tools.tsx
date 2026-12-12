@@ -26,7 +26,7 @@ export default function ToolsScreen() {
         {t('tools.hint')}
       </Txt>
 
-      <Section title={t('tools.builtIn')} style={{ marginTop: space.xl }}>
+      <Section title={t('tools.builtIn')}>
         <ToolSwitches />
         <Txt v="caption" style={{ marginTop: space.sm }}>
           {t('tools.always')}
@@ -41,7 +41,7 @@ export default function ToolsScreen() {
           <Card list>
             {trackers.map((tr, i) => (
               <SwipeToDelete key={tr.id} name={tr.name} onDelete={() => deleteTracker(tr.id)}>
-              <Row style={{ paddingVertical: space.sm, borderBottomWidth: i === trackers.length - 1 ? 0 : 1, borderColor: c.border }}>
+              <Row style={{ paddingVertical: space.md, borderBottomWidth: i === trackers.length - 1 ? 0 : 1, borderColor: c.border }}>
                 <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/tracker/[id]', params: { id: tr.id } })} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md }}>
                   <TopicBadge topic={tr} size={36} />
                   <Txt style={{ flex: 1, fontWeight: '600' }}>{tr.name}</Txt>

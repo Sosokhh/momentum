@@ -1,13 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { BadgeArt } from '@/components/badge-art';
-import { BarChart, LineChart, MonthGrid, type DayTone } from '@/components/charts';
+import { BarChart, LineChart, MonthGrid, MonthNav, type DayTone } from '@/components/charts';
+import { EnterStep } from '@/components/motion';
 import { FLAME, StreakFlame, useStreak } from '@/components/streak';
-import { Card, Chip, DateField, IconButton, Row, Screen, Section, Segmented, Stat, Txt } from '@/components/ui';
-import { addDays, addMonths, rangeKeys, startOfMonth, todayKey, weekdayOf } from '@/lib/dates';
+import { Card, Chip, DateField, Row, Screen, Section, Segmented, Stat, Txt } from '@/components/ui';
+import { addDays, rangeKeys, startOfMonth, todayKey, weekdayOf } from '@/lib/dates';
 import { exerciseSeries, habitLogId, isDailyHabit, isHabitDone, socialTargetFor, sumByDate, weekBuckets } from '@/lib/domain';
 import { useI18n } from '@/lib/i18n';
 import { adherence, dosesForDate } from '@/lib/meds';
@@ -26,6 +27,8 @@ function ChartCard({ title, children, empty }: { title: string; children: React.
     </Section>
   );
 }
+
+const STAT_CELL = { minWidth: '40%' } as const;
 
 export default function ProgressTab() {
   const { t, fmtShortDate, fmtMin, d } = useI18n();
@@ -128,166 +131,165 @@ export default function ProgressTab() {
 
   return (
     <Screen title={t('progress.title')}>
-      <View style={{ flexDirection: 'row', gap: space.md, marginTop: space.sm, marginBottom: space.xl }}>
-        <Card onPress={() => router.push('/badges')} style={{ flex: 1, alignItems: 'center', gap: space.sm }}>
-          <StreakFlame count={streak.current} size={64} lit={streak.current > 0} />
-          <Txt v="caption">{t('badges.dayStreak')}</Txt>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignSelf: 'stretch' }}>
-            {week.map(({ date, mark }) => (
-              <View key={date} style={{ alignItems: 'center', gap: 4 }}>
-                <Txt v="caption" color={date === today ? FLAME : c.textDim} style={{ fontSize: 11 }}>
-                  {d.weekdaysShort[weekdayOf(date)].slice(0, 2)}
-                </Txt>
-                <View
-                  style={{
-                    width: 18,
-                    height: 18,
-                    borderRadius: 9,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    backgroundColor: mark === 'done' ? FLAME : mark === 'frozen' ? c.info : c.surfaceAlt,
-                  }}
-                >
-                  {mark === 'done' || mark === 'frozen' ? <Ionicons name={mark === 'done' ? 'checkmark' : 'snow'} size={11} color="#FFFFFF" /> : mark === 'rest' ? <Ionicons name="moon" size={10} color={c.textDim} /> : null}
-                </View>
-              </View>
-            ))}
-          </View>
-        </Card>
-        <Card onPress={() => router.push('/badges')} style={{ flex: 1, alignItems: 'center', gap: space.sm }}>
-          <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: c.text, alignItems: 'center', justifyContent: 'center' }}>
-            <Txt v="h1" color={c.bg}>
-              {earnedList.length}
-            </Txt>
-          </View>
-          <Txt v="caption">{t('badges.earned')}</Txt>
-          <View style={{ flexDirection: 'row', gap: 2, minHeight: 26 }}>
-            {earnedList.slice(0, 5).map((b) => (
-              <BadgeArt key={b.id} badge={b} size={26} />
-            ))}
-          </View>
-        </Card>
-      </View>
-
-      <Segmented<Range>
-        value={range}
-        onChange={setRange}
-        options={[
-          { value: '7', label: t('progress.range7') },
-          { value: '30', label: t('progress.range30') },
-          { value: 'custom', label: t('progress.rangeCustom') },
-        ]}
-      />
-      {range === 'custom' ? (
-        <Row style={{ marginTop: space.md, alignItems: 'flex-start' }}>
-          <View style={{ flex: 1 }}>
-            <DateField label={t('progress.from')} value={customFrom} onChange={(v) => setCustomFrom(v > today ? today : v)} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <DateField label={t('progress.to')} value={customTo} onChange={(v) => setCustomTo(v > today ? today : v)} />
-          </View>
-        </Row>
-      ) : null}
-
-      <Card style={{ marginTop: space.md, gap: space.md }}>
-        <Row>
-          <Stat label={t('progress.workouts')} value={String(data.totalSessions)} />
-          <Stat label={t('progress.focusHours')} value={fmtMin(data.focusTotal)} />
-          <Stat label={t('progress.habitRate')} value={`${Math.round(data.habitAvg)}%`} />
-        </Row>
-        <Row>
-          <Stat label={t('progress.meds')} value={data.adh.scheduled ? `${data.adh.taken}/${data.adh.scheduled}` : '—'} />
-          <Stat label={t('progress.avgScreen')} value={data.socialAvg !== null ? fmtMin(data.socialAvg) : '—'} />
-          <Stat label={t('progress.learning')} value={fmtMin(data.learnTotal)} />
-        </Row>
-      </Card>
-
-      {data.totalSessions === 0 && data.focusTotal === 0 && data.learnTotal === 0 && data.socialAvg === null && data.adh.scheduled === 0 && data.habitDaily.every((v) => v.value === 0) ? (
-        <Txt v="caption" style={{ marginTop: space.xl }}>
-          {t('progress.noData')}
-        </Txt>
-      ) : null}
-
-      <ChartCard title={t('progress.training')} empty={data.totalSessions === 0}>
-        <BarChart data={data.weeks} />
-      </ChartCard>
-
-      {weightExercises.length > 0 ? (
-      <Section title={t('progress.strength')}>
-        <Card style={{ gap: space.md }}>
-          {weightExercises.length === 0 ? (
-            <Txt v="dim">{t('progress.noStrength')}</Txt>
-          ) : (
-            <>
-              <Row wrap>
-                {weightExercises.map((e) => (
-                  <Chip key={e.id} label={e.name} selected={selectedExercise === e.id} onPress={() => setExerciseId(e.id)} />
+      <EnterStep step={0}>
+        <View style={{ gap: space.md, marginTop: space.sm, marginBottom: space.xl }}>
+          <Card onPress={() => router.push('/badges')} style={styles.summaryCard}>
+            <StreakFlame count={streak.current} size={64} lit={streak.current > 0} />
+            <View style={styles.summaryBody}>
+              <Txt v="caption">{t('badges.dayStreak')}</Txt>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                {week.map(({ date, mark }) => (
+                  <View key={date} style={{ alignItems: 'center', gap: 4 }}>
+                    <Txt v="caption" color={date === today ? FLAME : c.textDim} style={{ fontSize: 11 }}>
+                      {d.weekdaysShort[weekdayOf(date)]}
+                    </Txt>
+                    <View style={[styles.streakMark, { backgroundColor: mark === 'done' ? FLAME : mark === 'frozen' ? c.info : c.surfaceAlt }]}>
+                      {mark === 'done' || mark === 'frozen' ? <Ionicons name={mark === 'done' ? 'checkmark' : 'snow'} size={13} color="#FFFFFF" /> : mark === 'rest' ? <Ionicons name="moon" size={12} color={c.textDim} /> : null}
+                    </View>
+                  </View>
                 ))}
-              </Row>
-              {strength.length > 0 ? (
-                <LineChart points={strength.map((p) => ({ label: fmtShortDate(p.date), value: p.value }))} format={(v) => `${v} ${t('common.kg')}`} />
-              ) : (
-                <Txt v="dim">{t('progress.noData')}</Txt>
-              )}
-            </>
-          )}
+              </View>
+            </View>
+          </Card>
+          <Card onPress={() => router.push('/badges')} style={styles.summaryCard}>
+            <View style={[styles.badgeCount, { backgroundColor: c.text }]}>
+              <Txt v="h1" color={c.bg}>
+                {earnedList.length}
+              </Txt>
+            </View>
+            <View style={styles.summaryBody}>
+              <Txt v="caption">{t('badges.earned')}</Txt>
+              <View style={{ flexDirection: 'row', gap: 4, minHeight: 26 }}>
+                {earnedList.slice(0, 5).map((b) => (
+                  <BadgeArt key={b.id} badge={b} size={26} />
+                ))}
+              </View>
+            </View>
+          </Card>
+        </View>
+      </EnterStep>
+
+      <EnterStep step={1}>
+        <Segmented<Range>
+          value={range}
+          onChange={setRange}
+          options={[
+            { value: '7', label: t('progress.range7') },
+            { value: '30', label: t('progress.range30') },
+            { value: 'custom', label: t('progress.rangeCustom') },
+          ]}
+        />
+        {range === 'custom' ? (
+          <Row style={{ marginTop: space.md, alignItems: 'flex-start' }}>
+            <View style={{ flex: 1 }}>
+              <DateField label={t('progress.from')} value={customFrom} onChange={(v) => setCustomFrom(v > today ? today : v)} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <DateField label={t('progress.to')} value={customTo} onChange={(v) => setCustomTo(v > today ? today : v)} />
+            </View>
+          </Row>
+        ) : null}
+      </EnterStep>
+
+      <EnterStep step={2}>
+        <Card style={{ marginTop: space.md }}>
+          <Row wrap style={{ rowGap: space.md }}>
+            <Stat label={t('progress.workouts')} value={String(data.totalSessions)} style={STAT_CELL} />
+            <Stat label={t('progress.habitRate')} value={`${Math.round(data.habitAvg)}%`} style={STAT_CELL} />
+            <Stat label={t('progress.meds')} value={data.adh.scheduled ? `${data.adh.taken}/${data.adh.scheduled}` : '—'} style={STAT_CELL} />
+            <Stat label={t('progress.focusHours')} value={fmtMin(data.focusTotal)} style={STAT_CELL} />
+            <Stat label={t('progress.learning')} value={fmtMin(data.learnTotal)} style={STAT_CELL} />
+            <Stat label={t('progress.avgScreen')} value={data.socialAvg !== null ? fmtMin(data.socialAvg) : '—'} style={STAT_CELL} />
+          </Row>
         </Card>
-      </Section>
+      </EnterStep>
 
-      ) : null}
+      <EnterStep step={3}>
+        {data.totalSessions === 0 && data.focusTotal === 0 && data.learnTotal === 0 && data.socialAvg === null && data.adh.scheduled === 0 && data.habitDaily.every((v) => v.value === 0) ? (
+          <Txt v="caption" style={{ marginTop: space.xl }}>
+            {t('progress.noData')}
+          </Txt>
+        ) : null}
 
-      {data.swim.sessions > 0 ? (
-        <Section title={t('progress.swimming')}>
-          <Card>
-            <Row>
-              <Stat label={t('progress.swimSessions')} value={String(data.swim.sessions)} />
-              <Stat label={t('progress.swimMinutes')} value={fmtMin(data.swim.minutes)} />
-            </Row>
+        <ChartCard title={t('progress.training')} empty={data.totalSessions === 0}>
+          <BarChart data={data.weeks} />
+        </ChartCard>
+      </EnterStep>
+
+      <EnterStep step={4}>
+        {weightExercises.length > 0 ? (
+        <Section title={t('progress.strength')}>
+          <Card style={{ gap: space.md }}>
+            {weightExercises.length === 0 ? (
+              <Txt v="dim">{t('progress.noStrength')}</Txt>
+            ) : (
+              <>
+                <Row wrap>
+                  {weightExercises.map((e) => (
+                    <Chip key={e.id} label={e.name} selected={selectedExercise === e.id} onPress={() => setExerciseId(e.id)} />
+                  ))}
+                </Row>
+                {strength.length > 0 ? (
+                  <LineChart points={strength.map((p) => ({ label: fmtShortDate(p.date), value: p.value }))} format={(v) => `${v} ${t('common.kg')}`} />
+                ) : (
+                  <Txt v="dim">{t('progress.noData')}</Txt>
+                )}
+              </>
+            )}
           </Card>
         </Section>
-      ) : null}
 
-      <ChartCard title={t('progress.habits')} empty={data.habitDaily.every((v) => v.value === 0)}>
-        <BarChart data={data.habitDaily} format={(v) => `${v}%`} />
-      </ChartCard>
+        ) : null}
 
-      <ChartCard title={t('progress.focus')} empty={data.focusTotal === 0}>
-        <BarChart data={data.focus} target={s.settings.focusGoalMin} />
-      </ChartCard>
+        {data.swim.sessions > 0 ? (
+          <Section title={t('progress.swimming')}>
+            <Card>
+              <Row>
+                <Stat label={t('progress.swimSessions')} value={String(data.swim.sessions)} />
+                <Stat label={t('progress.swimMinutes')} value={fmtMin(data.swim.minutes)} />
+              </Row>
+            </Card>
+          </Section>
+        ) : null}
 
-      <ChartCard title={t('progress.social')} empty={data.socialAvg === null}>
-        <BarChart data={data.social} format={(v) => `${Math.round(v / 6) / 10}`} />
-      </ChartCard>
+        <ChartCard title={t('progress.habits')} empty={data.habitDaily.every((v) => v.value === 0)}>
+          <BarChart data={data.habitDaily} format={(v) => `${v}%`} />
+        </ChartCard>
 
-      <ChartCard title={t('progress.meds')} empty={data.adh.scheduled === 0}>
-        <BarChart data={data.medsDaily} format={(v) => `${v}%`} />
-        <Txt v="caption" style={{ marginTop: space.sm }}>
-          {t('meds.adherenceNote')}
-        </Txt>
-      </ChartCard>
+        <ChartCard title={t('progress.focus')} empty={data.focusTotal === 0}>
+          <BarChart data={data.focus} target={s.settings.focusGoalMin} />
+        </ChartCard>
 
-      <ChartCard title={t('progress.learning')} empty={data.learnTotal === 0}>
-        <BarChart data={data.learn} target={s.settings.learnGoalMin} />
-      </ChartCard>
+        <ChartCard title={t('progress.social')} empty={data.socialAvg === null}>
+          <BarChart data={data.social} format={(v) => `${Math.round(v / 6) / 10}`} />
+        </ChartCard>
 
-      <Section
-        title={t('progress.monthly')}
-        action={
-          <Row gap={0}>
-            <IconButton icon="chevron-back" onPress={() => setMonth(addMonths(month, -1))} />
-            <Txt>{d.months[Number(month.slice(5, 7)) - 1]}</Txt>
-            <IconButton icon="chevron-forward" onPress={() => setMonth(addMonths(month, 1))} />
-          </Row>
-        }
-      >
-        <Card>
-          <MonthGrid month={month} toneFor={monthTone} />
-        </Card>
-      </Section>
+        <ChartCard title={t('progress.meds')} empty={data.adh.scheduled === 0}>
+          <BarChart data={data.medsDaily} format={(v) => `${v}%`} />
+        </ChartCard>
 
-      <Txt v="caption" style={{ marginTop: space.lg }}>
-        {t('progress.disclaimer')}
-      </Txt>
+        <ChartCard title={t('progress.learning')} empty={data.learnTotal === 0}>
+          <BarChart data={data.learn} target={s.settings.learnGoalMin} />
+        </ChartCard>
+
+        <Section
+          title={t('progress.monthly')}
+          action={
+            <MonthNav month={month} label={d.months[Number(month.slice(5, 7)) - 1]} onChange={setMonth} />
+          }
+        >
+          <Card>
+            <MonthGrid month={month} toneFor={monthTone} onMonthChange={setMonth} toneLabels={{ full: t('common.dayDone'), partial: t('common.dayPartial'), none: t('common.dayNotDone') }} />
+          </Card>
+        </Section>
+      </EnterStep>
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  summaryCard: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
+  summaryBody: { flex: 1, gap: space.sm },
+  streakMark: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  badgeCount: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
+});

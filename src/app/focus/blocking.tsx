@@ -307,7 +307,7 @@ export default function BlockingScreen() {
             </Row>
           }
         >
-          <Field value={renaming.name} onChangeText={(name) => setRenaming({ ...renaming, name })} />
+          <Field value={renaming.name} onChangeText={(name) => setRenaming({ ...renaming, name })} style={{ marginBottom: 0 }} />
         </Sheet>
         )}
       </SheetPresence>

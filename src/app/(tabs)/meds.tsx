@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { View } from 'react-native';
 
-import { MiniBar } from '@/components/charts';
+import { AdherenceCard } from '@/components/adherence';
 import { DoseRow, medKindLook } from '@/components/rows';
 import { Badge, Banner, Button, Card, Empty, IconButton, ListRow, Screen, Section, Txt } from '@/components/ui';
 import { addDays, toKey } from '@/lib/dates';
@@ -53,7 +53,6 @@ export default function MedsTab() {
   const stopped = all.filter((m) => m.status === 'discontinued');
   const warnings = showGuidance ? separationWarnings(current) : [];
   const week = adherence(meds, logs, addDays(today, -6), today);
-  const ratio = week.scheduled ? week.taken / week.scheduled : 0;
 
   return (
     <Screen
@@ -71,28 +70,21 @@ export default function MedsTab() {
         </View>
       ))}
 
-      <Section icon="today" color={c.accent} title={t('meds.today')} style={warnings.length ? undefined : { marginTop: space.md }}>
-        <Card list>
-          {doses.length === 0 ? (
-            <Empty icon="medkit-outline" text={t('meds.noDosesToday')} />
-          ) : (
-            doses.map((item) => <DoseRow key={`${item.med.id}${item.time}`} item={item} />)
-          )}
-        </Card>
-      </Section>
+      {all.length > 0 ? (
+        <Section icon="today" color={c.accent} title={t('meds.today')} style={warnings.length ? undefined : { marginTop: space.md }}>
+          <Card list>
+            {doses.length === 0 ? (
+              <Empty icon="medkit-outline" text={t('meds.noDosesToday')} />
+            ) : (
+              doses.map((item) => <DoseRow key={`${item.med.id}${item.time}`} item={item} />)
+            )}
+          </Card>
+        </Section>
+      ) : null}
 
       {week.scheduled > 0 ? (
         <Section icon="stats-chart" color={c.success} title={t('meds.adherence')}>
-          <Card onPress={() => router.push('/med/history')} style={{ gap: space.sm }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Txt>{t('meds.last7')}</Txt>
-              <Txt style={{ fontWeight: '600' }}>
-                {week.taken} / {week.scheduled}
-              </Txt>
-            </View>
-            <MiniBar value={ratio} />
-            <Txt v="caption">{t('meds.adherenceNote')}</Txt>
-          </Card>
+          <AdherenceCard label={t('meds.last7')} stats={week} footer={{ label: t('meds.fullHistory') }} onPress={() => router.push('/med/history')} />
         </Section>
       ) : null}
 
@@ -118,7 +110,7 @@ export default function MedsTab() {
       ) : null}
 
       {all.length === 0 ? (
-        <Empty text={t('meds.empty')} action={<Button label={t('meds.add')} onPress={() => router.push({ pathname: '/med/[id]', params: { id: 'new' } })} />} />
+        <Empty icon="medkit-outline" text={t('meds.empty')} action={<Button label={t('meds.add')} onPress={() => router.push({ pathname: '/med/[id]', params: { id: 'new' } })} />} />
       ) : null}
 
       {stopped.length > 0 ? (

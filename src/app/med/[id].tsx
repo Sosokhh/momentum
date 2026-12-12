@@ -3,7 +3,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Alert } from 'react-native';
 
-import { MiniBar } from '@/components/charts';
+import { AdherenceCard } from '@/components/adherence';
+import { EnterStep } from '@/components/motion';
 import { FormDateRow, FormGroup, FormInput, FormMore, FormPicker, FormRow, FormSwitch, FormTimeRow } from '@/components/form';
 import { medKindLook } from '@/components/rows';
 import { Banner, Button, Card, IconButton, Screen, Section, Sheet, Txt, WeekdayPicker } from '@/components/ui';
@@ -11,7 +12,7 @@ import { addDays, isTime, minutesToTime, timeOf, timeToMinutes, todayKey, uid } 
 import { deleteMed } from '@/lib/deletes';
 import { useI18n } from '@/lib/i18n';
 import { doseLabel, activate, adherence, applyEdit, canActivate, discontinue, guidanceFor, pause, resume, scheduleOn, windowsValid, TIMING_TOLERANCE_MIN, ANY_TIME, ANY_TIME_REMINDER, DAY_PART_IDS, DAY_PARTS, dayPartOf, isAnyTimeMed, partSpanOf, spanWindow, type DayPart } from '@/lib/meds';
-import { MED_UNITS } from '@/lib/seed';
+import { localizeMedUnit, MED_UNITS } from '@/lib/seed';
 import { getState, useStore } from '@/lib/store';
 import { space, useTheme } from '@/lib/theme';
 import type { Frequency, MealRelation, Med, MedKind, TimeHM } from '@/lib/types';
@@ -64,7 +65,7 @@ export default function MedEditor() {
   const logs = useStore((s) => s.doseLogs);
   const showGuidance = useStore((s) => s.settings.showMedGuidance);
   const existing = id && id !== 'new' ? meds[id] : undefined;
-  const [form, setForm] = useState<Med>(() => existing ?? blankMed(Object.keys(meds).length, units[0]));
+  const [form, setForm] = useState<Med>(() => (existing ? { ...existing, unit: localizeMedUnit(existing.unit, lang) } : blankMed(Object.keys(meds).length, units[0])));
   const [tried, setTried] = useState(false);
   const [timing, setTimingState] = useState<Timing>(() => {
     const ends = existing?.windowEnds;
@@ -216,7 +217,7 @@ export default function MedEditor() {
     const time = form.times.length ? '20:00' : timeOf(new Date());
     set({ times: [...form.times, time], windowEnds: form.windowEnds ? { ...form.windowEnds, [time]: defaultWindowEnd(time) } : undefined });
   };
-  const doseText = doseLabel(form.dose, form.unit);
+  const doseText = doseLabel(form.dose, form.unit, lang);
   const draftAction = ready ? saveAndActivate : saveDraft;
 
   return (
@@ -238,99 +239,101 @@ export default function MedEditor() {
         </Card>
       ) : null}
 
-      <FormGroup style={{ marginTop: space.sm }}>
-        <FormInput value={form.name} onChangeText={(name) => set({ name })} placeholder={t('meds.namePlaceholder')} error={nameError} />
-        <FormPicker label={t('meds.fields.kind')} value={form.kind} options={kindOptions} onChange={(kind) => set({ kind })} />
-        <FormRow label={t('meds.fields.dose')} value={doseText} placeholder={t('meds.noDose')} onPress={() => setDoseOpen(true)} />
-      </FormGroup>
-
-      <FormGroup title={t('meds.when')}>
-        <FormPicker label={t('meds.repeat')} value={form.frequency} options={freqOptions} onChange={(frequency) => set({ frequency })} />
-        {form.frequency === 'weekdays' ? (
-          <FormRow label={t('meds.fields.weekdays')} value={form.weekdays.map((w) => d.weekdaysShort[w]).join(', ')} placeholder="—" onPress={() => setDaysOpen(true)} />
-        ) : null}
-        {form.frequency === 'interval' ? <FormPicker label={t('meds.every')} value={form.intervalDays} options={intervalOptions} onChange={(intervalDays) => set({ intervalDays })} /> : null}
-        <FormPicker<Timing> label={t('meds.timing')} value={timing} options={timingOptions} onChange={setTiming} />
-        {timing === 'parts' ? <FormSwitch label={t('meds.partsOnce')} hint={t('meds.partsOnceHint')} value={partsOnce} onChange={changePartsOnce} /> : null}
-        {timing === 'parts'
-          ? DAY_PART_IDS.map((part) => (
-              <FormRow
-                key={part}
-                label={d.meds.dayParts[part]}
-                value={`${DAY_PARTS[part].start}–${DAY_PARTS[part].end}`}
-                chevron={false}
-                onPress={() => togglePart(part)}
-                right={<Ionicons name={selectedParts.includes(DAY_PART_IDS.indexOf(part)) ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={selectedParts.includes(DAY_PART_IDS.indexOf(part)) ? c.accent : c.textFaint} />}
-              />
-            ))
-          : null}
-        {(timing === 'exact' || timing === 'range') && form.times.map((time, i) => {
-          const suffix = form.times.length > 1 ? ` ${i + 1}` : '';
-          const remove = form.times.length > 1 ? () => removeTime(i) : undefined;
-          if (!usesRange) return <FormTimeRow key={i} label={`${t('meds.time')}${suffix}`} value={time} onChange={(v) => changeStart(i, v)} onRemove={remove} />;
-          return [
-            <FormTimeRow key={`${i}from`} label={`${t('meds.from')}${suffix}`} value={time} onChange={(v) => changeStart(i, v)} onRemove={remove} />,
-            <FormTimeRow key={`${i}to`} label={`${t('meds.to')}${suffix}`} value={form.windowEnds?.[time] ?? ''} onChange={(v) => set({ windowEnds: { ...form.windowEnds, [time]: v } })} />,
-          ];
-        })}
-        {timing === 'exact' || timing === 'range' ? <FormRow label={`+ ${t('meds.fields.addTime')}`} color={c.accent} chevron={false} onPress={addTime} /> : null}
-        {timing === 'anyTime' ? null : <FormPicker<number> label={t('meds.tolerance')} value={form.onTimeMin ?? TIMING_TOLERANCE_MIN} options={toleranceOptions} onChange={(onTimeMin) => set({ onTimeMin })} />}
-        <FormPicker label={t('meds.meal')} value={form.meal} options={mealOptions} onChange={(meal) => set({ meal })} />
-      </FormGroup>
-      {timing === 'anyTime' ? null : (
-        <Txt v="caption" style={{ marginTop: 6, marginLeft: space.xs }}>
-          {t('meds.toleranceHint')}
-        </Txt>
-      )}
-      {!windowsValid(cleanForm) ? (
-        <Txt v="caption" color={c.danger} style={{ marginTop: 6, marginLeft: space.xs }}>
-          {t('meds.rangeInvalid')}
-        </Txt>
-      ) : null}
-      {tried && form.times.length === 0 && !isDraft ? (
-        <Txt v="caption" color={c.danger} style={{ marginTop: 6, marginLeft: space.xs }}>
-          {t('common.invalidTime')}
-        </Txt>
-      ) : null}
-
-      <FormGroup title={t('meds.fields.reminders')} footer={timing === 'anyTime' && form.remindersEnabled ? t('meds.anyTimeHint') : undefined}>
-        <FormSwitch label={t('meds.fields.reminders')} value={form.remindersEnabled} onChange={(remindersEnabled) => set({ remindersEnabled })} />
-        {timing === 'anyTime' && form.remindersEnabled ? <FormTimeRow label={t('meds.remindAt')} value={form.remindAt ?? ANY_TIME_REMINDER} onChange={(remindAt) => set({ remindAt })} /> : null}
-        {form.remindersEnabled ? <FormPicker label={t('meds.snooze')} value={form.snoozeMin} options={snoozeOptions} onChange={(snoozeMin) => set({ snoozeMin })} /> : null}
-      </FormGroup>
-
-      <FormMore label={t('meds.moreDetails')} summary={t('meds.moreSummary')}>
-        <FormInput label={t('meds.fields.product')} value={form.product} onChangeText={(product) => set({ product })} placeholder="—" />
-        <FormDateRow label={t('meds.fields.startDate')} value={form.startDate} onChange={(startDate) => set({ startDate })} />
-        <FormDateRow label={t('meds.fields.endDate')} value={form.endDate} onChange={(endDate) => set({ endDate })} placeholder="—" />
-        <FormInput label={t('meds.fields.doctor')} value={form.doctor} onChangeText={(doctor) => set({ doctor })} placeholder="—" />
-        <FormInput label={t('meds.fields.instructions')} value={form.instructions} onChangeText={(instructions) => set({ instructions })} multiline />
-        <FormInput label={t('meds.fields.notes')} value={form.notes} onChangeText={(notes) => set({ notes })} multiline />
-      </FormMore>
-
-      {!isNew && !isDraft ? (
-        <FormGroup title={t('meds.statusTitle')} footer={t('meds.schedulePreserved')}>
-          {form.status === 'active' ? <FormRow label={t('meds.pause')} icon="pause" onPress={() => persist(pause(form))} /> : null}
-          {form.status === 'paused' || form.status === 'discontinued' ? (
-            <FormRow label={t('meds.resume')} icon="play" onPress={() => persist(resume({ ...form, endDate: form.status === 'discontinued' ? '' : form.endDate, remindersEnabled: true }))} />
-          ) : null}
-          {form.status !== 'discontinued' ? (
-            <FormRow label={t('meds.discontinue')} icon="stop-circle-outline" color={c.danger} onPress={() => confirmThen(t('meds.discontinueConfirm'), () => persist(discontinue(form)))} />
-          ) : null}
+      <EnterStep step={0}>
+        <FormGroup style={{ marginTop: space.sm }}>
+          <FormInput value={form.name} onChangeText={(name) => set({ name })} placeholder={t('meds.namePlaceholder')} error={nameError} />
+          <FormPicker label={t('meds.fields.kind')} value={form.kind} options={kindOptions} onChange={(kind) => set({ kind })} />
+          <FormRow label={t('meds.fields.dose')} value={doseText} placeholder={t('meds.noDose')} onPress={() => setDoseOpen(true)} />
         </FormGroup>
-      ) : null}
+      </EnterStep>
 
-      {stats && stats.scheduled > 0 ? (
-        <Section title={`${t('meds.adherence')} · ${t('meds.last30')}`}>
-          <Card style={{ gap: space.sm }} onPress={() => router.push({ pathname: '/med/history', params: { medId: form.id } })}>
-            <Txt>
-              {t('meds.takenCount')}: {stats.taken} · {t('meds.skippedCount')}: {stats.skipped} · {t('meds.unrecordedCount')}: {stats.unrecorded}
-            </Txt>
-            <MiniBar value={stats.taken / stats.scheduled} />
-            <Txt v="caption">{t('meds.adherenceNote')}</Txt>
-          </Card>
-        </Section>
-      ) : null}
+      <EnterStep step={1}>
+        <FormGroup title={t('meds.when')}>
+          <FormPicker label={t('meds.repeat')} value={form.frequency} options={freqOptions} onChange={(frequency) => set({ frequency })} />
+          {form.frequency === 'weekdays' ? (
+            <FormRow label={t('meds.fields.weekdays')} value={form.weekdays.map((w) => d.weekdaysShort[w]).join(', ')} placeholder="—" onPress={() => setDaysOpen(true)} />
+          ) : null}
+          {form.frequency === 'interval' ? <FormPicker label={t('meds.every')} value={form.intervalDays} options={intervalOptions} onChange={(intervalDays) => set({ intervalDays })} /> : null}
+          <FormPicker<Timing> label={t('meds.timing')} value={timing} options={timingOptions} onChange={setTiming} />
+          {timing === 'parts' ? <FormSwitch label={t('meds.partsOnce')} hint={t('meds.partsOnceHint')} value={partsOnce} onChange={changePartsOnce} /> : null}
+          {timing === 'parts'
+            ? DAY_PART_IDS.map((part) => (
+                <FormRow
+                  key={part}
+                  label={d.meds.dayParts[part]}
+                  value={`${DAY_PARTS[part].start}–${DAY_PARTS[part].end}`}
+                  chevron={false}
+                  onPress={() => togglePart(part)}
+                  right={<Ionicons name={selectedParts.includes(DAY_PART_IDS.indexOf(part)) ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={selectedParts.includes(DAY_PART_IDS.indexOf(part)) ? c.accent : c.textFaint} />}
+                />
+              ))
+            : null}
+          {(timing === 'exact' || timing === 'range') && form.times.map((time, i) => {
+            const suffix = form.times.length > 1 ? ` ${i + 1}` : '';
+            const remove = form.times.length > 1 ? () => removeTime(i) : undefined;
+            if (!usesRange) return <FormTimeRow key={i} label={`${t('meds.time')}${suffix}`} value={time} onChange={(v) => changeStart(i, v)} onRemove={remove} />;
+            return [
+              <FormTimeRow key={`${i}from`} label={`${t('meds.from')}${suffix}`} value={time} onChange={(v) => changeStart(i, v)} onRemove={remove} />,
+              <FormTimeRow key={`${i}to`} label={`${t('meds.to')}${suffix}`} value={form.windowEnds?.[time] ?? ''} onChange={(v) => set({ windowEnds: { ...form.windowEnds, [time]: v } })} />,
+            ];
+          })}
+          {timing === 'exact' || timing === 'range' ? <FormRow label={`+ ${t('meds.fields.addTime')}`} color={c.accent} chevron={false} onPress={addTime} /> : null}
+          {timing === 'anyTime' ? null : <FormPicker<number> label={t('meds.tolerance')} value={form.onTimeMin ?? TIMING_TOLERANCE_MIN} options={toleranceOptions} onChange={(onTimeMin) => set({ onTimeMin })} />}
+          <FormPicker label={t('meds.meal')} value={form.meal} options={mealOptions} onChange={(meal) => set({ meal })} />
+        </FormGroup>
+        {timing === 'anyTime' ? null : (
+          <Txt v="caption" style={{ marginTop: space.sm, marginLeft: space.xs }}>
+            {t('meds.toleranceHint')}
+          </Txt>
+        )}
+        {!windowsValid(cleanForm) ? (
+          <Txt v="caption" color={c.danger} style={{ marginTop: space.sm, marginLeft: space.xs }}>
+            {t('meds.rangeInvalid')}
+          </Txt>
+        ) : null}
+        {tried && form.times.length === 0 && !isDraft ? (
+          <Txt v="caption" color={c.danger} style={{ marginTop: space.sm, marginLeft: space.xs }}>
+            {t('common.invalidTime')}
+          </Txt>
+        ) : null}
+      </EnterStep>
+
+      <EnterStep step={2}>
+        <FormGroup title={t('meds.fields.reminders')} footer={timing === 'anyTime' && form.remindersEnabled ? t('meds.anyTimeHint') : undefined}>
+          <FormSwitch label={t('meds.fields.reminders')} value={form.remindersEnabled} onChange={(remindersEnabled) => set({ remindersEnabled })} />
+          {timing === 'anyTime' && form.remindersEnabled ? <FormTimeRow label={t('meds.remindAt')} value={form.remindAt ?? ANY_TIME_REMINDER} onChange={(remindAt) => set({ remindAt })} /> : null}
+          {form.remindersEnabled ? <FormPicker label={t('meds.snooze')} value={form.snoozeMin} options={snoozeOptions} onChange={(snoozeMin) => set({ snoozeMin })} /> : null}
+        </FormGroup>
+
+        <FormMore label={t('meds.moreDetails')} summary={t('meds.moreSummary')}>
+          <FormInput label={t('meds.fields.product')} value={form.product} onChangeText={(product) => set({ product })} placeholder="—" />
+          <FormDateRow label={t('meds.fields.startDate')} value={form.startDate} onChange={(startDate) => set({ startDate })} />
+          <FormDateRow label={t('meds.fields.endDate')} value={form.endDate} onChange={(endDate) => set({ endDate })} placeholder="—" />
+          <FormInput label={t('meds.fields.doctor')} value={form.doctor} onChangeText={(doctor) => set({ doctor })} placeholder="—" />
+          <FormInput label={t('meds.fields.instructions')} value={form.instructions} onChangeText={(instructions) => set({ instructions })} multiline />
+          <FormInput label={t('meds.fields.notes')} value={form.notes} onChangeText={(notes) => set({ notes })} multiline />
+        </FormMore>
+      </EnterStep>
+
+      <EnterStep step={3}>
+        {!isNew && !isDraft ? (
+          <FormGroup title={t('meds.statusTitle')} footer={t('meds.schedulePreserved')}>
+            {form.status === 'active' ? <FormRow label={t('meds.pause')} icon="pause" onPress={() => persist(pause(form))} /> : null}
+            {form.status === 'paused' || form.status === 'discontinued' ? (
+              <FormRow label={t('meds.resume')} icon="play" onPress={() => persist(resume({ ...form, endDate: form.status === 'discontinued' ? '' : form.endDate, remindersEnabled: true }))} />
+            ) : null}
+            {form.status !== 'discontinued' ? (
+              <FormRow label={t('meds.discontinue')} icon="stop-circle-outline" color={c.danger} onPress={() => confirmThen(t('meds.discontinueConfirm'), () => persist(discontinue(form)))} />
+            ) : null}
+          </FormGroup>
+        ) : null}
+
+        {stats && stats.scheduled > 0 ? (
+          <Section title={t('meds.adherence')}>
+            <AdherenceCard label={t('meds.last30')} stats={stats} footer={{ label: t('meds.fullHistory') }} onPress={() => router.push({ pathname: '/med/history', params: { medId: form.id } })} />
+          </Section>
+        ) : null}
+      </EnterStep>
 
       <Sheet visible={doseOpen} onClose={() => setDoseOpen(false)} title={t('meds.fields.dose')} footer={<Button label={t('common.done')} onPress={() => setDoseOpen(false)} />}>
         <FormGroup style={{ marginTop: 0 }}>

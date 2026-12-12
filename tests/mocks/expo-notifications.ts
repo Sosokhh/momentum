@@ -32,6 +32,7 @@ export async function cancelScheduledNotificationAsync(id: string) {
 export async function scheduleNotificationAsync(req: { identifier: string; content: Record<string, unknown>; trigger: Record<string, unknown> | null }) {
   if (req.trigger === null) {
     presented.add(req.identifier);
+    presentedBody.set(req.identifier, String(req.content.body ?? ''));
     return req.identifier;
   }
   if (scheduled.has(req.identifier)) throw new Error(`duplicate identifier ${req.identifier}`);
@@ -41,6 +42,10 @@ export async function scheduleNotificationAsync(req: { identifier: string; conte
 }
 
 export const presented = new Set<string>();
+export const presentedBody = new Map<string, string>();
+export async function getPresentedNotificationsAsync() {
+  return [...presented].map((identifier) => ({ request: { identifier, content: { body: presentedBody.get(identifier) ?? '' } } }));
+}
 export async function dismissNotificationAsync(id: string) {
   presented.delete(id);
 }

@@ -52,7 +52,7 @@ export default function NavigationEditor() {
         {t('nav.hint')}
       </Txt>
 
-      <Section title={t('nav.preview')} style={{ marginTop: space.xl }}>
+      <Section title={t('nav.preview')}>
         <View style={{ flexDirection: 'row', height: 74, borderRadius: 37, padding: 8, backgroundColor: c.surface }}>
           {bar.map((id, i) => {
             const item = navItem(id)!;
@@ -83,7 +83,7 @@ export default function NavigationEditor() {
             const item = navItem(id)!;
             const locked = id === 'index';
             return (
-              <Animated.View key={id} layout={layout} entering={FadeIn.duration(220)} exiting={FadeOut.duration(150)} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm }}>
+              <Animated.View key={id} layout={layout} entering={FadeIn.duration(220)} exiting={FadeOut.duration(150)} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md }}>
                 <Ionicons name={item.activeIcon as IconName} size={22} color={c.accent} />
                 <View style={{ flex: 1 }}>
                   <Txt>{t(item.label)}</Txt>
@@ -112,7 +112,7 @@ export default function NavigationEditor() {
         ) : null}
         <Card list>
           {rest.map((item) => (
-            <Animated.View key={item.id} layout={layout} entering={FadeIn.duration(220)} exiting={FadeOut.duration(150)} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm, opacity: full ? 0.5 : 1 }}>
+            <Animated.View key={item.id} layout={layout} entering={FadeIn.duration(220)} exiting={FadeOut.duration(150)} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md, opacity: full ? 0.5 : 1 }}>
               <Ionicons name={item.icon as IconName} size={22} color={c.textDim} />
               <Txt style={{ flex: 1 }}>{t(item.label)}</Txt>
               <IconButton icon="add-circle" size={24} color={full ? c.textFaint : c.success} onPress={() => !full && change(toggleItem(bar, item.id))} label={t('nav.add')} />

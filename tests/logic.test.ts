@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 import * as N from 'expo-notifications';
 
 import { buildBackup, parseBackup } from '@/lib/backup';
-import { addDays, at, timeOf, todayKey, weekdayOf } from '@/lib/dates';
+import { addDays, asRecorded, at, timeOf, todayKey, tzOffset, weekdayOf } from '@/lib/dates';
 import { habitStreak, setHabit, socialTargetFor } from '@/lib/domain';
 import { reconcileFocus, startFocus } from '@/lib/focus';
-import { activate, adherence, clearDose, dayPartOf, doseLabel, doseTiming, applyEdit, canActivate, doseState, dosesForDate, expectedTimes, forgetSkipReason, pause, rememberSkipReason, slotLabel, recordDose, resume, separationWarnings } from '@/lib/meds';
+import { takenLocal, activate, adherence, clearDose, dayPartOf, doseLabel, doseTiming, applyEdit, canActivate, doseState, dosesForDate, expectedTimes, forgetSkipReason, pause, rememberSkipReason, slotLabel, recordDose, resume, separationWarnings } from '@/lib/meds';
+import { localizeMedUnit } from '@/lib/seed';
 import { LEGACY_PREP_ID, migrateToPreps, prepSessions, sortPreps } from '@/lib/prep';
 import { handleResponse, lastCallTime, snoozeDose, syncNotifications } from '@/lib/notifications';
+import { activeReminders, blankReminder, deleteReminder, homeReminders, remindLocal, remindTime, saveReminder, toggleReminder, whenOptions } from '@/lib/reminders';
+import { legacyTz, stampLegacyTimeZones } from '@/lib/timezones';
 import { getState } from '@/lib/store';
 
 import { addSampleData } from './fixtures';
@@ -45,10 +48,9 @@ async function main() {
   });
 
   await test('drafts never produce doses or reminders', async () => {
-    const count = await syncNotifications();
+    await syncNotifications();
     assert.equal(medIds().length, 0);
-    assert.equal(count, 1);
-    assert.ok(N.scheduled.has('social:log'));
+    assert.ok([...N.scheduled.keys()].some((k) => k.startsWith('social:log@')));
     assert.equal(dosesForDate(getState().meds, getState().doseLogs, today).length, 0);
   });
 
@@ -148,8 +150,10 @@ async function main() {
     assert.equal(canActivate(base), true);
     assert.equal(canActivate({ ...base, name: '  ' }), false);
     assert.equal(canActivate({ ...base, times: [] }), false);
-    assert.equal(doseLabel('', 'mg'), '');
-    assert.equal(doseLabel('50', 'mg'), '50 mg');
+    assert.equal(doseLabel('', 'mg', 'en'), '');
+    assert.equal(doseLabel('50', 'mg', 'en'), '50 mg');
+    assert.equal(doseLabel('50', 'mg', 'ka'), '50 მგ');
+    assert.equal(doseLabel('1', 'potion', 'ka'), '1 potion');
   });
 
   await test('recording a dose stores actual time and a snapshot of name/dose', () => {
@@ -388,6 +392,41 @@ async function main() {
     await syncNotifications();
   });
 
+  await test('habit reminders stop after three idle days and leave one paused notice', async () => {
+    getState().put('habits', { ...getState().habits['hb-sleep'], id: 'idle-h', name: 'Idle', reminder: '05:43', reminderDays: [], archived: false });
+    await syncNotifications();
+    const cutoff = Date.now() + 3 * 86400000;
+    const habitFires = [...N.scheduled]
+      .filter(([k]) => k.startsWith('habit:idle-h'))
+      .map(([, n]) => new Date(n.trigger.date).getTime());
+    assert.ok(habitFires.length >= 2);
+    assert.ok(habitFires.every((ms) => ms > Date.now() && ms <= cutoff));
+    const notice = N.scheduled.get('idle:paused')!;
+    assert.ok(new Date(notice.trigger.date).getTime() > cutoff);
+    assert.equal((notice.content.data as { kind: string }).kind, 'idle');
+    assert.ok(N.scheduled.has('med:seed-euthyrox:daily:07:00'));
+    getState().remove('habits', 'idle-h');
+  });
+
+  await test('a sync while the app stays closed counts idle days from the last open, not from now', async () => {
+    getState().put('habits', { ...getState().habits['hb-sleep'], id: 'idle-h', name: 'Idle', reminder: '05:43', reminderDays: [], archived: false });
+    const opened = Date.now() - 2 * 86400000;
+    getState().updateSettings({ lastOpenedAt: opened });
+    await syncNotifications();
+    const cutoff = opened + 3 * 86400000;
+    const habitFires = [...N.scheduled]
+      .filter(([k]) => k.startsWith('habit:idle-h'))
+      .map(([, n]) => new Date(n.trigger.date).getTime());
+    assert.ok(habitFires.every((ms) => ms <= cutoff));
+    assert.ok(new Date(N.scheduled.get('idle:paused')!.trigger.date).getTime() > cutoff);
+    getState().updateSettings({ lastOpenedAt: Date.now() - 4 * 86400000 });
+    await syncNotifications();
+    assert.equal([...N.scheduled.keys()].filter((k) => k.startsWith('habit:idle-h') || k.startsWith('idle:')).length, 0);
+    assert.ok(N.scheduled.has('med:seed-euthyrox:daily:07:00'));
+    getState().updateSettings({ lastOpenedAt: undefined });
+    getState().remove('habits', 'idle-h');
+  });
+
   await test('reminders due at the same minute arrive as one notification', async () => {
     const base = { ...getState().meds['seed-vitd'], frequency: 'daily' as const, endDate: '', remindersEnabled: true, windowEnds: {} };
     const a = activate({ ...base, id: 'grp-a', name: 'Alpha', dose: '1', times: ['05:41'] });
@@ -397,11 +436,11 @@ async function main() {
     getState().put('habits', { ...getState().habits['hb-sleep'], id: 'grp-h', name: 'Gamma', reminder: '05:41', reminderDays: [], archived: false });
     await syncNotifications();
     const ids = [...N.scheduled.keys()].filter((k) => k.includes('05:41') || k.startsWith('habit:grp-h'));
-    assert.deepEqual(ids, ['group:daily:05:41']);
-    const group = N.scheduled.get('group:daily:05:41')!;
-    assert.equal(group.trigger.type, 'daily');
+    assert.ok(ids.every((k) => k.startsWith('group:')));
+    const group = N.scheduled.get(`group:${addDays(today, 1)}:05:41`)!;
+    assert.equal(group.trigger.type, 'date');
     assert.ok(String(group.content.title).includes('3'));
-    assert.deepEqual(String(group.content.body).split('\n').sort(), ['Alpha — 1 ' + a.unit, 'Beta — 2 ' + b.unit, 'Gamma'].map((x) => x.trim()).sort());
+    assert.deepEqual(String(group.content.body).split('\n').sort(), ['Alpha — 1 ' + localizeMedUnit(a.unit, getState().settings.language), 'Beta — 2 ' + localizeMedUnit(b.unit, getState().settings.language), 'Gamma'].map((x) => x.trim()).sort());
 
     getState().remove('habits', 'grp-h');
     await syncNotifications();
@@ -430,6 +469,98 @@ async function main() {
     getState().remove('meds', 'grp-a', 'grp-b', 'grp-w');
     await syncNotifications();
     assert.equal([...N.scheduled.keys()].some((k) => k.startsWith('group:')), false);
+  });
+
+  await test('home reminders stay until done, and a timed one gets its own notification', async () => {
+    const now = at(today, '22:30').getTime();
+    assert.deepEqual(whenOptions(now, null), ['none', 'tomorrowMorning', 'custom']);
+    assert.ok(whenOptions(at(today, '10:00').getTime(), 5).includes('keep'));
+    assert.equal(remindTime('tomorrowMorning', now, '07:00', null), at(addDays(today, 1), '09:00').getTime());
+    assert.equal(remindTime('custom', now, '07:00', null), at(addDays(today, 1), '07:00').getTime());
+    assert.equal(remindTime('custom', now, '23:15', null), at(today, '23:15').getTime());
+    assert.equal(remindTime('keep', now, '07:00', 123), 123);
+    assert.equal(remindTime('none', now, '07:00', 123), null);
+
+    assert.equal(saveReminder(blankReminder(), '   ', null), null);
+    const plain = saveReminder(blankReminder(), ' Buy flowers ', null)!;
+    const later = Date.now() + 3 * 3600000;
+    const timed = saveReminder(blankReminder(), 'Call the plumber', later)!;
+    assert.equal(plain.text, 'Buy flowers');
+    assert.deepEqual(activeReminders(getState().reminders).map((r) => r.id), [timed.id, plain.id]);
+    await syncNotifications();
+    assert.equal(N.scheduled.has(`reminder:${plain.id}`), false);
+    const note = [...N.scheduled.entries()].find(([k, v]) => k.startsWith('reminder:') || String(v.content.body).includes('Call the plumber'))!;
+    assert.ok(String(note[1].content.body).includes('Call the plumber'));
+
+    await handleResponse({
+      actionIdentifier: 'DONE',
+      notification: { date: later, request: { identifier: `reminder:${timed.id}`, content: { data: { kind: 'reminder', reminderId: timed.id } } } },
+    });
+    assert.notEqual(getState().reminders[timed.id].doneAt, null);
+    assert.deepEqual(activeReminders(getState().reminders).map((r) => r.id), [plain.id]);
+    assert.deepEqual(homeReminders(getState().reminders, Date.now()).map((r) => r.id), [timed.id, plain.id]);
+    assert.deepEqual(homeReminders(getState().reminders, Date.now() + 2 * 86400000).map((r) => r.id), [plain.id]);
+    toggleReminder(plain.id);
+    toggleReminder(plain.id);
+    assert.equal(getState().reminders[plain.id].doneAt, null);
+    await syncNotifications();
+    assert.equal([...N.scheduled.keys()].some((k) => k.startsWith('reminder:')), false);
+
+    deleteReminder(plain.id);
+    deleteReminder(timed.id);
+    assert.equal(activeReminders(getState().reminders).length, 0);
+  });
+
+  await test('a lock-screen reminder stays presented, comes back if cleared, and leaves when done', async () => {
+    const pin = saveReminder(blankReminder(), 'Water the plants', null, true)!;
+    const id = `pin:${pin.id}`;
+    await syncNotifications();
+    assert.ok(N.presented.has(id));
+    assert.equal(N.presentedBody.get(id), 'Water the plants');
+    await N.dismissNotificationAsync(id);
+    await syncNotifications();
+    assert.ok(N.presented.has(id));
+    saveReminder(getState().reminders[pin.id], 'Water the big plants', null, true);
+    await syncNotifications();
+    assert.equal(N.presentedBody.get(id), 'Water the big plants');
+    toggleReminder(pin.id);
+    await syncNotifications();
+    assert.equal(N.presented.has(id), false);
+    const plain = saveReminder(blankReminder(), 'Not pinned', null)!;
+    await syncNotifications();
+    assert.equal(N.presented.has(`pin:${plain.id}`), false);
+    deleteReminder(pin.id);
+    deleteReminder(plain.id);
+  });
+
+  await test('times keep the time zone they were recorded in, so travel does not shift them', async () => {
+    const ahead = tzOffset() + 120;
+    const wall = at(today, '07:05').getTime();
+    const log = { ...recordDose(getState().meds['seed-euthyrox'], today, '06:10', 'taken', { takenAt: wall - 120 * 60000 }), tz: ahead };
+    assert.equal(timeOf(takenLocal(log)!), '07:05');
+    assert.equal(doseTiming(today, '07:00', null, takenLocal(log)!).kind, 'onTime');
+    assert.equal(recordDose(getState().meds['seed-euthyrox'], today, '06:10', 'taken').tz, tzOffset());
+    getState().remove('doseLogs', log.id);
+    assert.equal(asRecorded(wall, undefined), wall);
+
+    assert.equal(legacyTz(Date.UTC(2026, 10, 25, 21, 59)), 240);
+    assert.equal(legacyTz(Date.UTC(2026, 10, 25, 22, 0)), 120);
+    const stamped = stampLegacyTimeZones({
+      doseLogs: { a: { id: 'a', medId: 'm', date: '2026-11-20', time: '09:00', status: 'taken', takenAt: Date.UTC(2026, 10, 20, 5), snoozeUntil: null, medName: '', dose: '', unit: '', recordedAt: 0 }, b: { id: 'b', medId: 'm', date: '2026-11-27', time: '09:00', status: 'taken', takenAt: Date.UTC(2026, 10, 27, 7), snoozeUntil: null, medName: '', dose: '', unit: '', recordedAt: 0, tz: 60 } },
+      urgeLogs: {},
+      focusSessions: {},
+      reminders: { r: { id: 'r', text: 'x', remindAt: null, doneAt: null, createdAt: Date.UTC(2026, 10, 26, 8) } },
+    });
+    assert.deepEqual(stamped.doseLogs.map((l) => [l.id, l.tz]), [['a', 240]]);
+    assert.deepEqual(stamped.reminders.map((r) => r.tz), [120]);
+
+    const reminder = { ...blankReminder(), text: 'Pharmacy', remindAt: wall - 120 * 60000, tz: ahead };
+    assert.equal(timeOf(remindLocal(reminder)!), '07:05');
+    const kept = saveReminder(reminder, 'Pharmacy!', reminder.remindAt)!;
+    assert.equal(kept.tz, ahead);
+    const moved = saveReminder(kept, 'Pharmacy!', wall + 3600000)!;
+    assert.equal(moved.tz, tzOffset(wall + 3600000));
+    deleteReminder(moved.id);
   });
 
   await test('old ski goals and the season date move into one preparation, without touching entries', () => {

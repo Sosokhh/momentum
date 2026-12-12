@@ -6,13 +6,17 @@ import { isDailyHabit, isOnceGoal, onceDoneLog, periodProgress } from './domain'
 import { dict, translate } from './i18n';
 import { ANY_TIME_REMINDER, doseId, doseLabel, expectedTimes, isAnyTime, recordDose, remindable, slotLabel, windowEndOn } from './meds';
 import { toolEnabled } from './nav';
+import { activeReminders, completeReminder, pinnedReminders, remindLocal } from './reminders';
 import { getState, useStore } from './store';
-import type { DateKey, Habit, HabitLog, Med, NotifyModule, TimeHM } from './types';
+import type { DateKey, Habit, HabitLog, Med, NotifyModule, Reminder, TimeHM } from './types';
 
 const GROUP_PREFIX = 'group:';
-const OWNED_PREFIXES = ['med:', 'habit:', 'social:', GROUP_PREFIX];
+const IDLE_PREFIX = 'idle:';
+const OWNED_PREFIXES = ['med:', 'habit:', 'social:', 'reminder:', GROUP_PREFIX, IDLE_PREFIX];
 const DOSE_CATEGORY = 'dose';
 const DOSE_GROUP_CATEGORY = 'doseGroup';
+const REMINDER_CATEGORY = 'reminder';
+const PIN_PREFIX = 'pin:';
 const GROUP_DAYS = 7;
 const ANDROID_CHANNEL = 'reminders';
 const BOUNDED_WINDOW_DAYS = 14;
@@ -21,6 +25,10 @@ const HABIT_INTERVAL_COUNT = 6;
 const LAST_CALL_BEFORE_END_MIN = 30;
 const LAST_CALL_SUFFIX = ':last';
 const AFTER_EARLY_DAYS = 7;
+const IDLE_DAYS = 3;
+const IDLE_LOOKAHEAD_DAYS = 8;
+const DAY_MS = 86400000;
+const MAX_SCHEDULED = 60;
 
 export type PermissionState = 'granted' | 'denied' | 'undetermined';
 
@@ -44,7 +52,7 @@ if (Platform.OS !== 'web') Notifications.setNotificationHandler({
     if (data?.kind === 'doseGroup' && allRecorded(groupDoses(data), notification.date)) {
       return { shouldPlaySound: false, shouldSetBadge: false, shouldShowBanner: false, shouldShowList: false };
     }
-    if (data?.kind === 'ongoing') return { shouldPlaySound: false, shouldSetBadge: false, shouldShowBanner: false, shouldShowList: true };
+    if (data?.kind === 'ongoing' || data?.kind === 'pinned') return { shouldPlaySound: false, shouldSetBadge: false, shouldShowBanner: false, shouldShowList: true };
     const sound = getState().settings.notificationSound;
     return { shouldPlaySound: sound, shouldSetBadge: false, shouldShowBanner: true, shouldShowList: true };
   },
@@ -86,6 +94,9 @@ async function ensureChannelAndCategories() {
     { identifier: 'SNOOZE', buttonTitle: translate(language, 'meds.snooze'), options: { opensAppToForeground: true } },
     { identifier: 'SKIP', buttonTitle: translate(language, 'meds.markSkipped'), options: { opensAppToForeground: true, isDestructive: true } },
   ]);
+  await Notifications.setNotificationCategoryAsync(REMINDER_CATEGORY, [
+    { identifier: 'DONE', buttonTitle: translate(language, 'reminders.done'), options: { opensAppToForeground: false } },
+  ]);
   await Notifications.setNotificationCategoryAsync(DOSE_GROUP_CATEGORY, [
     { identifier: 'TAKE_ALL', buttonTitle: translate(language, 'meds.markAllTaken'), options: { opensAppToForeground: true } },
   ]);
@@ -105,7 +116,7 @@ function doseContent(med: Med, time: TimeHM, date?: DateKey): Notifications.Noti
   const d = dict(language);
   const meal = med.meal === 'any' ? '' : d.meds.meals[med.meal];
   return {
-    title: doseLabel(med.dose, med.unit) ? translate(language, 'meds.notificationTitle', { name: med.name, dose: doseLabel(med.dose, med.unit) }) : med.name,
+    title: doseLabel(med.dose, med.unit, language) ? translate(language, 'meds.notificationTitle', { name: med.name, dose: doseLabel(med.dose, med.unit, language) }) : med.name,
     body: [translate(language, 'meds.notificationBody', { time: slotLabel(time, med.windowEnds?.[time], d.meds.dayParts), meal }).trim(), med.instructions].filter(Boolean).join('\n'),
     data: { kind: 'dose', medId: med.id, time, ...(date ? { date } : {}), url: '/meds' },
     categoryIdentifier: DOSE_CATEGORY,
@@ -265,25 +276,130 @@ function planHabit(habit: Habit, logs: Record<string, HabitLog>): Omit<Planned, 
   }));
 }
 
-function planAll(): Planned[] {
-  const state = getState();
-  const { language, notificationSound, socialReminderEnabled, socialReminder } = state.settings;
-  const sound = notificationSound ? 'default' : undefined;
-  const planned: Planned[] = [];
-  if (notifyFor('meds')) for (const med of Object.values(state.meds)) if (remindable(med)) planned.push(...planMed(med), ...planLastCalls(med));
-  if (notifyFor('habits')) for (const habit of Object.values(state.habits)) {
-    if (habit.archived || !habit.reminder || (isOnceGoal(habit) && onceDoneLog(habit, state.habitLogs))) continue;
-    const content = { title: translate(language, 'habits.notificationTitle'), body: habit.name, data: { kind: 'habit', habitId: habit.id, url: '/habits' }, sound };
-    planned.push(...planHabit(habit, state.habitLogs).map((p) => ({ ...p, content })));
-  }
-  if (socialReminderEnabled && socialReminder && notifyFor('social')) {
-    planned.push({
-      identifier: 'social:log',
-      content: { title: translate(language, 'social.notifTitle'), body: translate(language, 'social.notifBody'), data: { kind: 'social', url: '/social' }, sound },
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, ...hm(socialReminder), channelId: ANDROID_CHANNEL },
+function planReminders(): Planned[] {
+  const { reminders, settings } = getState();
+  const sound = settings.notificationSound ? 'default' : undefined;
+  return activeReminders(reminders)
+    .map((r) => ({ r, fireAt: remindLocal(r) }))
+    .filter((x): x is { r: Reminder; fireAt: number } => x.fireAt !== null && x.fireAt > Date.now())
+    .map(({ r, fireAt }) => ({
+      identifier: `reminder:${r.id}`,
+      content: { title: translate(settings.language, 'reminders.notifTitle'), body: r.text, data: { kind: 'reminder', reminderId: r.id, url: '/' }, categoryIdentifier: REMINDER_CATEGORY, sound, interruptionLevel: 'timeSensitive' },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(fireAt), channelId: ANDROID_CHANNEL },
+    }));
+}
+
+function planMeds(): Planned[] {
+  if (!notifyFor('meds')) return [];
+  return Object.values(getState().meds)
+    .filter(remindable)
+    .flatMap((med) => [...planMed(med), ...planLastCalls(med)]);
+}
+
+function planHabits(): Planned[] {
+  if (!notifyFor('habits')) return [];
+  const { habits, habitLogs, settings } = getState();
+  const sound = settings.notificationSound ? 'default' : undefined;
+  return Object.values(habits)
+    .filter((habit) => !habit.archived && !!habit.reminder && !(isOnceGoal(habit) && onceDoneLog(habit, habitLogs)))
+    .flatMap((habit) => {
+      const content = { title: translate(settings.language, 'habits.notificationTitle'), body: habit.name, data: { kind: 'habit', habitId: habit.id, url: '/habits' }, sound };
+      return planHabit(habit, habitLogs).map((p) => ({ ...p, content }));
     });
+}
+
+function planSocial(): Planned[] {
+  const { language, notificationSound, socialReminderEnabled, socialReminder } = getState().settings;
+  if (!socialReminderEnabled || !socialReminder || !notifyFor('social')) return [];
+  return [{
+    identifier: 'social:log',
+    content: { title: translate(language, 'social.notifTitle'), body: translate(language, 'social.notifBody'), data: { kind: 'social', url: '/social' }, sound: notificationSound ? 'default' : undefined },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, ...hm(socialReminder), channelId: ANDROID_CHANNEL },
+  }];
+}
+
+function planAll(): Planned[] {
+  return [...planMeds(), ...planReminders(), ...untilIdle([...planHabits(), ...planSocial()])];
+}
+
+function occurrences(info: TriggerInfo, days: number): Date[] {
+  const today = todayKey();
+  const out: Date[] = [];
+  for (let i = 0; i <= days; i++) {
+    const date = addDays(today, i);
+    if (firesOn(info, date)) out.push(at(date, info.time));
   }
-  return planned;
+  return out;
+}
+
+function fireTimes(p: Planned, days: number): Date[] {
+  const info = triggerInfo(p.trigger);
+  if (!info) return [];
+  if (info.date !== undefined) return [at(info.date, info.time)];
+  return occurrences(info, days);
+}
+
+function isRepeating(p: Planned): boolean {
+  const info = triggerInfo(p.trigger);
+  return !!info && info.date === undefined;
+}
+
+function inWindow(when: Date, cutoff: number): boolean {
+  const ms = when.getTime();
+  return ms > Date.now() && ms <= cutoff;
+}
+
+function datedAt(p: Planned, when: Date): Planned {
+  return {
+    ...p,
+    identifier: `${p.identifier}@${toKey(when)}`,
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: when, channelId: ANDROID_CHANNEL },
+  };
+}
+
+function whileActive(p: Planned, cutoff: number): Planned[] {
+  const times = fireTimes(p, IDLE_DAYS + 1).filter((when) => inWindow(when, cutoff));
+  if (!isRepeating(p)) return times.length > 0 ? [p] : [];
+  return times.map((when) => datedAt(p, when));
+}
+
+function firstPaused(plans: Planned[], cutoff: number): Date | null {
+  const later = plans
+    .flatMap((p) => fireTimes(p, IDLE_DAYS + IDLE_LOOKAHEAD_DAYS))
+    .filter((when) => when.getTime() > cutoff)
+    .sort((a, b) => a.getTime() - b.getTime());
+  return later[0] ?? null;
+}
+
+function pausedNotice(when: Date): Planned {
+  const { language, notificationSound } = getState().settings;
+  return {
+    identifier: `${IDLE_PREFIX}paused`,
+    content: {
+      title: translate(language, 'settings.idlePausedTitle'),
+      body: translate(language, 'settings.idlePausedBody'),
+      data: { kind: 'idle', url: '/' },
+      sound: notificationSound ? 'default' : undefined,
+    },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: when, channelId: ANDROID_CHANNEL },
+  };
+}
+
+function idleCutoff(): number {
+  const opened = getState().settings.lastOpenedAt ?? Date.now();
+  return opened + IDLE_DAYS * DAY_MS;
+}
+
+function untilIdle(plans: Planned[]): Planned[] {
+  const cutoff = idleCutoff();
+  if (cutoff <= Date.now()) return [];
+  const kept = plans.flatMap((p) => whileActive(p, cutoff));
+  const pausedAt = firstPaused(plans, cutoff);
+  return pausedAt ? [...kept, pausedNotice(pausedAt)] : kept;
+}
+
+export function markOpened() {
+  getState().updateSettings({ lastOpenedAt: Date.now() });
 }
 
 interface DoseRef {
@@ -359,7 +475,8 @@ function isLastCallPlan(p: Planned): boolean {
 }
 
 function lineOf(p: Planned): string {
-  return String((dataOf(p).kind === 'habit' ? p.content.body : p.content.title) ?? '');
+  const kind = dataOf(p).kind;
+  return String((kind === 'habit' || kind === 'reminder' ? p.content.body : p.content.title) ?? '');
 }
 
 function groupUrl(items: Planned[]): string {
@@ -435,12 +552,21 @@ function groupMembers(time: TimeHM, members: Member[]): Planned[] {
   return groupByDay(time, members);
 }
 
+function isIdleNotice(p: Planned): boolean {
+  return p.identifier.startsWith(IDLE_PREFIX);
+}
+
+function scheduleRank(p: Planned): number {
+  if (isIdleNotice(p)) return 0;
+  return isLastCallPlan(p) ? 2 : 1;
+}
+
 export function groupSameTime(planned: Planned[]): Planned[] {
   const loose: Planned[] = [];
   const byTime = new Map<TimeHM, Member[]>();
   for (const p of planned) {
     const info = triggerInfo(p.trigger);
-    if (!info) {
+    if (!info || isIdleNotice(p)) {
       loose.push(p);
       continue;
     }
@@ -481,15 +607,40 @@ async function syncOnce(): Promise<number> {
         await Notifications.cancelScheduledNotificationAsync(n.identifier);
       }
     }
-    const isLastCall = (p: Planned) => (isLastCallPlan(p) ? 1 : 0);
-    const planned = groupSameTime(planAll()).sort((a, b) => isLastCall(a) - isLastCall(b)).slice(0, 60);
+    const planned = groupSameTime(planAll()).sort((a, b) => scheduleRank(a) - scheduleRank(b)).slice(0, MAX_SCHEDULED);
     for (const p of planned) {
       await Notifications.scheduleNotificationAsync({ identifier: p.identifier, content: p.content, trigger: p.trigger });
     }
+    await syncPinned();
     return planned.length;
   } catch (e) {
     console.warn('Notification sync failed', e);
     return 0;
+  }
+}
+
+function pinnedContent(id: string, text: string): Notifications.NotificationContentInput {
+  const { language } = getState().settings;
+  return {
+    title: translate(language, 'reminders.notifTitle'),
+    body: text,
+    data: { kind: 'pinned', reminderId: id, url: '/' },
+    categoryIdentifier: REMINDER_CATEGORY,
+    interruptionLevel: 'timeSensitive',
+  };
+}
+
+async function presentedPins(): Promise<Map<string, string>> {
+  const shown = await Notifications.getPresentedNotificationsAsync();
+  return new Map(shown.filter((n) => n.request.identifier.startsWith(PIN_PREFIX)).map((n) => [n.request.identifier, String(n.request.content?.body ?? '')]));
+}
+
+async function syncPinned() {
+  const wanted = new Map(pinnedReminders(getState().reminders).map((r) => [`${PIN_PREFIX}${r.id}`, r]));
+  const shown = await presentedPins();
+  for (const id of shown.keys()) if (!wanted.has(id)) await Notifications.dismissNotificationAsync(id);
+  for (const [id, r] of wanted) {
+    if (shown.get(id) !== r.text) await Notifications.scheduleNotificationAsync({ identifier: id, content: pinnedContent(r.id, r.text), trigger: null });
   }
 }
 
@@ -566,6 +717,10 @@ export async function handleResponse(response: Notifications.NotificationRespons
   handled.add(key);
   const data = (req.content.data ?? {}) as Record<string, unknown>;
   const url = typeof data.url === 'string' ? data.url : null;
+  if ((data.kind === 'reminder' || data.kind === 'pinned') && response.actionIdentifier === 'DONE' && typeof data.reminderId === 'string') {
+    completeReminder(data.reminderId);
+    return null;
+  }
   if (data.kind === 'doseGroup' && response.actionIdentifier === 'TAKE_ALL') {
     await takeAll(groupDoses(data), response.notification.date);
     return url;
@@ -599,8 +754,9 @@ async function takeAll(doses: DoseRef[], firedAt: number) {
 }
 
 export function startNotificationSync() {
+  if (AppState.currentState === 'active') markOpened();
   void syncNotifications();
-  let last = { meds: getState().meds, habits: getState().habits, doseLogs: getState().doseLogs, habitLogs: getState().habitLogs, settings: getState().settings };
+  let last = { reminders: getState().reminders, meds: getState().meds, habits: getState().habits, doseLogs: getState().doseLogs, habitLogs: getState().habitLogs, settings: getState().settings };
   const unsubStore = useStore.subscribe((s) => {
     const settingsChanged =
       s.settings.language !== last.settings.language ||
@@ -614,15 +770,17 @@ export function startNotificationSync() {
       (s.habitLogs !== last.habitLogs && Object.values(s.habits).some((h) => (isOnceGoal(h) || isPeriodGoal(h)) && !!h.reminder));
     last.doseLogs = s.doseLogs;
     last.habitLogs = s.habitLogs;
-    if (s.meds !== last.meds || s.habits !== last.habits || settingsChanged || logsMatter) {
-      last = { meds: s.meds, habits: s.habits, doseLogs: s.doseLogs, habitLogs: s.habitLogs, settings: s.settings };
+    if (s.reminders !== last.reminders || s.meds !== last.meds || s.habits !== last.habits || settingsChanged || logsMatter) {
+      last = { reminders: s.reminders, meds: s.meds, habits: s.habits, doseLogs: s.doseLogs, habitLogs: s.habitLogs, settings: s.settings };
       void syncNotifications();
     } else {
       last.settings = s.settings;
     }
   });
   const sub = AppState.addEventListener('change', (status) => {
-    if (status === 'active') void syncNotifications();
+    if (status !== 'active') return;
+    markOpened();
+    void syncNotifications();
   });
   return () => {
     unsubStore();

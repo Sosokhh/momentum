@@ -7,9 +7,9 @@ import Animated, { FadeInDown, FadeOutUp, useAnimatedStyle, useSharedValue, with
 import { ProgressRing } from '@/components/charts';
 import { openSos, ReasonField, ReasonsList, SavingsSheet, RecoverySheet, triggerLabel, UrgeSheet } from '@/components/recovery';
 import { SwipeToDelete } from '@/components/swipe-delete';
-import { useCountUp } from '@/components/motion';
+import { enterStep, useCountUp } from '@/components/motion';
 import { Button, Card, CountUp, Empty, IconButton, ListRow, Row, Screen, Section, SheetPresence, Txt, type IconName } from '@/components/ui';
-import { timeOf } from '@/lib/dates';
+import { asRecorded, timeOf } from '@/lib/dates';
 import { fmtMoney } from '@/lib/finance';
 import { useI18n } from '@/lib/i18n';
 import { topicColors } from '@/lib/learn';
@@ -22,9 +22,6 @@ import type { Recovery } from '@/lib/types';
 const RECENT_LIMIT = 5;
 const COUNT_MS = 1200;
 
-function rise(step: number) {
-  return FadeInDown.delay(180 + step * 90).duration(420);
-}
 const RING = 184;
 
 function AddToggle({ open, onPress, label }: { open: boolean; onPress: () => void; label: string }) {
@@ -105,7 +102,7 @@ function Detail({ item, setup }: { item: Recovery; setup: boolean }) {
         </Animated.View>
       </View>
 
-      <Animated.View entering={rise(1)}>
+      <Animated.View entering={enterStep(3)}>
       {item.perDay ? (
         stats.length > 0 ? (
           <Card list onPress={() => setSavingOpen(true)} style={{ marginBottom: space.lg }}>
@@ -126,13 +123,13 @@ function Detail({ item, setup }: { item: Recovery; setup: boolean }) {
       </Animated.View>
 
       {often.length > 0 ? (
-        <Animated.View entering={rise(2)}>
-        <Row wrap gap={6} style={{ alignItems: 'center', justifyContent: 'center' }}>
+        <Animated.View entering={enterStep(4)}>
+        <Row wrap gap={space.sm} style={{ alignItems: 'center', justifyContent: 'center' }}>
           <Txt v="caption" style={{ marginRight: 2 }}>
             {t('recovery.oftenLabel')}
           </Txt>
           {often.map((x) => (
-            <View key={x} style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: soft }}>
+            <View key={x} style={{ paddingHorizontal: space.md, paddingVertical: space.xs, borderRadius: 999, backgroundColor: soft }}>
               <Txt v="caption" color={fg} style={{ fontWeight: '600' }}>
                 {x}
               </Txt>
@@ -142,8 +139,8 @@ function Detail({ item, setup }: { item: Recovery; setup: boolean }) {
         </Animated.View>
       ) : null}
 
-      <Animated.View entering={rise(3)}>
-      <Section style={{ marginTop: space.xxl }} title={t('recovery.reasons')} action={<AddToggle open={addingReason} onPress={() => setAddingReason((v) => !v)} label={t('recovery.addReason')} />}>
+      <Animated.View entering={enterStep(5)}>
+      <Section title={t('recovery.reasons')} action={<AddToggle open={addingReason} onPress={() => setAddingReason((v) => !v)} label={t('recovery.addReason')} />}>
         <View style={{ gap: space.sm }}>
           {item.reasons.length > 0 ? (
             <ReasonsList reasons={item.reasons} color={fg} />
@@ -158,12 +155,12 @@ function Detail({ item, setup }: { item: Recovery; setup: boolean }) {
       </Animated.View>
 
       {logs.length > 0 ? (
-        <Animated.View entering={rise(4)}>
-        <Section style={{ marginTop: space.xxl }} title={t('recovery.history')}>
+        <Animated.View entering={enterStep(6)}>
+        <Section title={t('recovery.history')}>
           <Card list>
             {shown.map((log) => {
               const title = log.relapse ? t('recovery.slipRow') : t('recovery.resistedRow');
-              const subtitle = [`${fmtDate(log.date)} ${timeOf(log.at)}`, d.recovery.levels[intensityLevel(log.intensity)], ...log.triggers.map((x) => triggerLabel(d, x)), log.note].filter(Boolean).join(' · ');
+              const subtitle = [`${fmtDate(log.date)} ${timeOf(asRecorded(log.at, log.tz))}`, d.recovery.levels[intensityLevel(log.intensity)], ...log.triggers.map((x) => triggerLabel(d, x)), log.note].filter(Boolean).join(' · ');
               return (
                 <SwipeToDelete key={log.id} name={title} onDelete={() => getState().remove('urgeLogs', log.id)}>
                   <ListRow

@@ -70,7 +70,7 @@ export default function Onboarding() {
       <Button small kind="ghost" label={t('onboarding.finishLater')} onPress={() => finish(false)} style={{ alignSelf: 'flex-end', marginTop: space.xs }} />
 
       {step === 1 ? (
-        <Section style={{ marginTop: space.lg }}>
+        <Section>
           <Txt v="dim" style={{ marginBottom: space.lg }}>
             {t('onboarding.intro')}
           </Txt>
@@ -101,7 +101,7 @@ export default function Onboarding() {
       ) : null}
 
       {step === 2 ? (
-        <Section style={{ marginTop: space.lg }}>
+        <Section>
           <Txt v="dim" style={{ marginBottom: space.md }}>
             {t('onboarding.sToolsBody')}
           </Txt>
@@ -113,7 +113,7 @@ export default function Onboarding() {
       ) : null}
 
       {step === 3 ? (
-        <Section style={{ marginTop: space.lg }}>
+        <Section>
           <Txt v="dim" style={{ marginBottom: space.lg }}>
             {t('onboarding.sStartBody')}
           </Txt>
@@ -170,7 +170,7 @@ export default function Onboarding() {
       ) : null}
 
       {step === 4 ? (
-        <Section style={{ marginTop: space.lg }}>
+        <Section>
           <Txt v="dim" style={{ marginBottom: space.lg }}>
             {t('onboarding.s8body')}
           </Txt>

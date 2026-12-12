@@ -1,8 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
+import { Text } from '@/components/text';
 import { BarChart, MiniBar } from '@/components/charts';
 import { DayStrip, dayStatus } from '@/components/day-strip';
 import { CountRow, groupColor, MealSheet, NutritionGoalsSheet } from '@/components/nutrition';
@@ -57,7 +58,7 @@ export default function NutritionScreen() {
           const value = totals.portions[g];
           const goal = goals[g];
           return (
-            <View key={g} style={{ gap: 6 }}>
+            <View key={g} style={{ gap: space.sm }}>
               <Row>
                 <Text style={{ fontSize: 18 }}>{FOOD_EMOJI[g]}</Text>
                 <Txt style={{ flex: 1 }}>{d.nutrition.groups[g]}</Txt>

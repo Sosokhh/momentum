@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Alert, Platform, Text, View } from 'react-native';
+import { Alert, Platform, View } from 'react-native';
 
+import { Text } from '@/components/text';
 import { FoodScanSheet } from '@/components/food-scan';
 import { FormGroup, FormInput, FormPicker, FormRow, FormTimeRow } from '@/components/form';
 import { Button, Chip, IconButton, Row, Sheet, Txt, parseNum } from '@/components/ui';
@@ -40,7 +41,7 @@ export function CountRow({
 }) {
   const { c } = useTheme();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md }}>
       <Text style={{ fontSize: 22 }}>{emoji}</Text>
       <View style={{ flex: 1 }}>
         <Txt style={{ fontWeight: '600' }}>{label}</Txt>

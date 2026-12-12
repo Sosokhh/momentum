@@ -15,7 +15,6 @@ const TOOL_COLOR: Record<string, keyof Palette> = {
   social: 'social',
   trading: 'learn',
   recovery: 'success',
-  badges: 'focus',
 };
 
 export function ToolSwitches() {

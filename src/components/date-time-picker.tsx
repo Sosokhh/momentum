@@ -1,10 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 import Animated, { useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { MAX_FONT_SCALE, Text } from '@/components/text';
 import { addDays, addMonths, daysInMonth, startOfMonth, todayKey, weekdayOf } from '@/lib/dates';
 import { useI18n } from '@/lib/i18n';
 import { radius, space, useTheme } from '@/lib/theme';
@@ -53,7 +54,7 @@ export function CalendarPicker({ value, onChange, min, max }: { value: string; o
           const selected = date === value;
           const disabled = (!!min && date < min) || (!!max && date > max);
           return (
-            <Pressable key={date} accessibilityRole="button" aria-selected={selected} accessibilityLabel={date} disabled={disabled} onPress={() => onChange(date)} style={{ width: `${100 / 7}%`, aspectRatio: 1, padding: 3 }}>
+            <Pressable key={date} accessibilityRole="button" aria-selected={selected} accessibilityLabel={date} disabled={disabled} onPress={() => onChange(date)} style={{ width: `${100 / 7}%`, aspectRatio: 1, padding: space.xs }}>
               <View style={{ flex: 1, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: selected ? c.accent : 'transparent', borderWidth: date === today && !selected ? 1 : 0, borderColor: c.accent }}>
                 <Text style={{ fontSize: 15, fontWeight: selected ? '600' : '400', color: selected ? c.onAccent : disabled ? c.textFaint : c.text, fontVariant: ['tabular-nums'] }}>{Number(date.slice(8))}</Text>
               </View>
@@ -79,7 +80,7 @@ function WheelItem({ label, index, y, onPress }: { label: string; index: number;
   });
   return (
     <Pressable onPress={onPress} style={[{ height: WHEEL_ITEM, justifyContent: 'center', alignItems: 'center' }, Platform.OS === 'web' ? ({ scrollSnapAlign: 'center' } as object) : null]}>
-      <Animated.Text style={[{ fontSize: 26, color: c.text, fontVariant: ['tabular-nums'] }, look]}>{label}</Animated.Text>
+      <Animated.Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[{ fontSize: 26, color: c.text, fontVariant: ['tabular-nums'] }, look]}>{label}</Animated.Text>
     </Pressable>
   );
 }

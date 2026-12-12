@@ -25,7 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lastPerfectDay: '',
   dailyGoalPct: 50,
   tabBar: ['index', 'training', 'meds', 'habits', 'progress'],
-  tools: ['training', 'meds', 'nutrition', 'focus', 'wealth', 'social', 'trading', 'badges'],
+  tools: ['training', 'meds', 'nutrition', 'focus', 'wealth', 'social', 'trading'],
   nutritionGoals: { protein: 3, veg: 4, carbs: 3, fat: 2, water: 8 },
   seedsLocalized: '',
   legacyDraftsRemoved: false,
@@ -200,6 +200,11 @@ export const MED_UNITS: Bilingual[] = [
   { en: 'application', ka: 'წასმა' },
   { en: 'spray', ka: 'შესხურება' },
 ];
+
+export function localizeMedUnit(unit: string, language: Language): string {
+  const match = MED_UNITS.find((u) => u.en === unit || u.ka === unit);
+  return match ? match[language] : unit;
+}
 
 type Named = { id: string };
 export type LocalizedField<T> = { field: keyof T; texts: Record<string, Bilingual> };

@@ -3,7 +3,7 @@ import { View } from 'react-native';
 
 import { BarChart, MiniBar } from '@/components/charts';
 import { Card, Empty, Screen, Section, Txt } from '@/components/ui';
-import { todayKey, timeOf } from '@/lib/dates';
+import { asRecorded, todayKey, timeOf } from '@/lib/dates';
 import { bestHours, byTask, goalStreak, milestones, minutesByHour, periodTotals } from '@/lib/focusStats';
 import { useI18n } from '@/lib/i18n';
 import { useStore } from '@/lib/store';
@@ -151,12 +151,12 @@ export default function FocusStats() {
               {list
                 .filter((s) => s.date === day)
                 .map((s) => (
-                  <View key={s.id} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm }}>
+                  <View key={s.id} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md }}>
                     <Ionicons name={s.completed ? 'checkmark-circle' : 'remove-circle-outline'} size={20} color={s.completed ? c.success : c.textFaint} />
                     <View style={{ flex: 1 }}>
                       <Txt numberOfLines={1}>{s.task || '—'}</Txt>
                       <Txt v="caption">
-                        {timeOf(s.startedAt)} · {s.completed ? t('focus.completed') : t('focus.abandoned')}
+                        {timeOf(asRecorded(s.startedAt, s.tz))} · {s.completed ? t('focus.completed') : t('focus.abandoned')}
                         {s.blocked ? ` · ${t('focus.homeBlocked')}` : ''}
                       </Txt>
                     </View>

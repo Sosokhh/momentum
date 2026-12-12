@@ -1,6 +1,7 @@
-import { addDays, at, diffDays, isTime, timeOf, timeToMinutes, todayKey, toKey, weekdayOf } from './dates';
+import { addDays, asRecorded, at, diffDays, isTime, timeOf, timeToMinutes, todayKey, toKey, tzOffset, weekdayOf } from './dates';
+import { localizeMedUnit } from './seed';
 import { getState } from './store';
-import type { DateKey, DoseLog, DoseStatus, Med, MedSchedule, TimeHM } from './types';
+import type { DateKey, DoseLog, DoseStatus, Language, Med, MedSchedule, TimeHM } from './types';
 
 export type DoseState = 'taken' | 'skipped' | 'snoozed' | 'upcoming' | 'due' | 'unrecorded';
 
@@ -93,8 +94,8 @@ export function spanWindow(from: number, to: number): { time: TimeHM; until: Tim
   return { time: DAY_PARTS[DAY_PART_IDS[from]].start, until: DAY_PARTS[DAY_PART_IDS[to]].end };
 }
 
-export function doseLabel(dose: string, unit: string): string {
-  return dose.trim() ? `${dose.trim()} ${unit}`.trim() : '';
+export function doseLabel(dose: string, unit: string, language: Language): string {
+  return dose.trim() ? `${dose.trim()} ${localizeMedUnit(unit, language)}`.trim() : '';
 }
 
 export function slotLabel(time: TimeHM, until?: TimeHM | null, partNames?: SlotNames): string {
@@ -165,6 +166,7 @@ export function recordDose(med: Med, date: DateKey, time: TimeHM, status: DoseSt
     dose: med.dose,
     unit: med.unit,
     recordedAt: Date.now(),
+    tz: tzOffset(opts.takenAt ?? Date.now()),
     ...(status === 'skipped' && opts.skipReason?.trim() ? { skipReason: opts.skipReason.trim() } : {}),
   };
   getState().put('doseLogs', log);
@@ -340,8 +342,13 @@ export function separationWarnings(meds: Med[]): { a: string; b: string }[] {
   return out;
 }
 
+export function takenLocal(log: DoseLog | null | undefined): number | null {
+  return log?.takenAt ? asRecorded(log.takenAt, log.tz) : null;
+}
+
 export function takenTimeLabel(log: DoseLog | null): string | null {
-  return log?.takenAt ? timeOf(log.takenAt) : null;
+  const taken = takenLocal(log);
+  return taken === null ? null : timeOf(taken);
 }
 
 export function dueDate(item: DoseItem) {

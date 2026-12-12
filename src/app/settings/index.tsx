@@ -39,10 +39,18 @@ export default function SettingsScreen() {
         {ROWS.map((row, i) => (
           <Pressable key={row.section} accessibilityRole="button" onPress={() => open(row.section)} style={({ pressed }) => [styles.row, { borderColor: c.border, borderBottomWidth: i === ROWS.length - 1 ? 0 : StyleSheet.hairlineWidth, opacity: pressed ? 0.7 : 1 }]}>
             <Ionicons name={row.icon} size={24} color={c.text} />
-            <Txt style={{ flex: 1, fontSize: 17 }}>{d.settings.sections[row.section]}</Txt>
+            <Txt style={{ flex: 1 }}>{d.settings.sections[row.section]}</Txt>
             <Ionicons name="chevron-forward" size={20} color={c.text} />
           </Pressable>
         ))}
+      </Card>
+
+      <Card list style={{ marginTop: space.lg }}>
+        <Pressable accessibilityRole="button" onPress={() => router.push('/design')} style={({ pressed }) => [styles.row, { opacity: pressed ? 0.7 : 1 }]}>
+          <Ionicons name="shapes-outline" size={24} color={c.text} />
+          <Txt style={{ flex: 1 }}>{t('design.title')}</Txt>
+          <Ionicons name="chevron-forward" size={20} color={c.text} />
+        </Pressable>
       </Card>
 
       <Txt v="caption" style={{ marginTop: space.lg, textAlign: 'center' }}>
@@ -54,5 +62,5 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   profile: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md + 2 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md },
 });

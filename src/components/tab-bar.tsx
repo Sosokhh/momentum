@@ -17,18 +17,21 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { TIGHT_FONT_SCALE } from "@/components/text";
 import { tap, type IconName } from "@/components/ui";
 import { useI18n } from "@/lib/i18n";
 import { cleanBar, navItem } from "@/lib/nav";
 import { useStore } from "@/lib/store";
+import { TAB_BAR_HEIGHT, tabBarBottom } from "@/lib/tab-metrics";
 import { space, useTheme } from "@/lib/theme";
 
 type TabBarProps = Parameters<
   NonNullable<ComponentProps<typeof Tabs>["tabBar"]>
 >[0];
 
-const HEIGHT = 74;
-const INSET = 10;
+const HEIGHT = TAB_BAR_HEIGHT;
+const INSET = 8;
+const BAR_MARGIN = space.gutter + space.sm;
 const PILL_GAP = 4;
 const SIDE = 5;
 const SPRING = { damping: 20, stiffness: 220, mass: 0.7 };
@@ -93,6 +96,7 @@ function TabItem({
       </Animated.View>
       <Animated.Text
         numberOfLines={1}
+        maxFontSizeMultiplier={TIGHT_FONT_SCALE}
         style={[
           styles.label,
           { fontWeight: focused ? "600" : "500" },
@@ -139,10 +143,12 @@ export function FloatingTabBar({ state, emitter, navigateToTab }: TabBarProps) {
     router.push("/navigation");
   };
 
+  const bottom = tabBarBottom(insets.bottom);
+
   return (
     <View
       pointerEvents="box-none"
-      style={[styles.wrap, { bottom: Math.max(insets.bottom, space.md) }]}
+      style={[styles.wrap, { bottom }]}
     >
       <View
         onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
@@ -237,7 +243,7 @@ export function FloatingTabBar({ state, emitter, navigateToTab }: TabBarProps) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { position: "absolute", left: space.md, right: space.md },
+  wrap: { position: "absolute", left: BAR_MARGIN, right: BAR_MARGIN },
   bar: {
     height: HEIGHT,
     borderRadius: HEIGHT / 2,
@@ -252,8 +258,8 @@ const styles = StyleSheet.create({
     bottom: INSET,
     borderRadius: (HEIGHT - INSET * 2) / 2,
   },
-  item: { flex: 1, alignItems: "center", justifyContent: "center", gap: 4 },
+  item: { flex: 1, alignItems: "center", justifyContent: "center", gap: space.xs },
   icon: { width: 26, height: 26 },
   center: { alignItems: "center", justifyContent: "center" },
-  label: { fontSize: 12, lineHeight: 15 },
+  label: { fontSize: 11, lineHeight: 14 },
 });

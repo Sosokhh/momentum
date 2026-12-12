@@ -71,7 +71,7 @@ export default function TrainingTab() {
                 {acts.length === 0 ? <Txt v="caption">{t('training.restDay')}</Txt> : null}
                 {acts.map((a) => (
                   <SwipeToDelete key={a.id} name={a.title} onDelete={() => deleteActivity(a.id)}>
-                  <Pressable onPress={() => router.push(`/activity/${a.id}`)} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: 6 }}>
+                  <Pressable onPress={() => router.push(`/activity/${a.id}`)} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.sm }}>
                     <Ionicons name={ACTIVITY_ICONS[a.kind] as IconName} size={16} color={c.textDim} />
                     <Txt style={{ flex: 1 }} numberOfLines={1}>
                       {a.title}

@@ -84,8 +84,8 @@ function AddSheet({ kind, topicId, onClose }: { kind: 'resource' | 'idea' | null
   };
   return (
     <Sheet visible={!!kind} onClose={onClose} title={kind === 'resource' ? t('learning.addResource') : t('learning.addIdea')} footer={<Button label={t('common.save')} onPress={save} disabled={!title.trim()} />}>
-      <Field label={kind === 'resource' ? t('learning.resourceTitle') : t('learning.idea')} value={title} onChangeText={setTitle} />
-      {kind === 'resource' ? <Field label={t('learning.link')} value={url} onChangeText={setUrl} keyboardType="url" /> : null}
+      <Field label={kind === 'resource' ? t('learning.resourceTitle') : t('learning.idea')} value={title} onChangeText={setTitle} style={kind === 'resource' ? undefined : { marginBottom: 0 }} />
+      {kind === 'resource' ? <Field label={t('learning.link')} value={url} onChangeText={setUrl} keyboardType="url" style={{ marginBottom: 0 }} /> : null}
     </Sheet>
   );
 }
@@ -141,7 +141,7 @@ function TradeSheet({ trade, onClose }: { trade: PaperTrade | null; onClose: () 
       </Row>
       {bad ? <Txt v="caption">{t('common.invalidNumber')}</Txt> : null}
       <Field label={t('trading.rationale')} value={form.rationale} onChangeText={(rationale) => setForm({ ...form, rationale })} multiline />
-      <Field label={t('trading.lessons')} value={form.lessons} onChangeText={(lessons) => setForm({ ...form, lessons })} multiline />
+      <Field label={t('trading.lessons')} value={form.lessons} onChangeText={(lessons) => setForm({ ...form, lessons })} multiline style={{ marginBottom: 0 }} />
     </Sheet>
   );
 }

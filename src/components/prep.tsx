@@ -38,7 +38,7 @@ export function PrepSheet({ prep, onClose, footerExtra }: { prep: Preparation | 
       }
     >
       <Field label={t('training.prepName')} value={form.name} onChangeText={(name) => setForm({ ...form, name })} placeholder={t('training.prepNamePlaceholder')} />
-      <DateField label={t('common.date')} value={form.date} onChange={(date) => setForm({ ...form, date })} clearable />
+      <DateField label={t('common.date')} value={form.date} onChange={(date) => setForm({ ...form, date })} clearable style={{ marginBottom: 0 }} />
     </Sheet>
   );
 }

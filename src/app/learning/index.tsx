@@ -69,7 +69,7 @@ export default function LearningList() {
                   </View>
                   <Ionicons name="chevron-forward" size={18} color={c.textFaint} />
                 </Row>
-                <View style={{ gap: 6 }}>
+                <View style={{ gap: space.sm }}>
                   <MiniBar value={done / Math.max(1, topic.weeklyGoalMin)} color={fg} />
                   <Txt v="caption">{t('learning.weekOfGoal', { done: fmtMin(done), goal: fmtMin(topic.weeklyGoalMin) })}</Txt>
                 </View>

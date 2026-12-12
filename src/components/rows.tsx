@@ -1,25 +1,26 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, Pressable, View } from 'react-native';
 import Animated, { ZoomIn, ZoomOut } from 'react-native-reanimated';
 
+import { Text } from '@/components/text';
 import { Button, Card, Field, IconBadge, IconButton, ListRow, Sheet, TimeField, Txt, tap, type IconName, SheetPresence } from '@/components/ui';
 import { at, isEditableDay, timeOf, toKey, weekdayOf } from '@/lib/dates';
 import { habitLogId, habitPeriod, isHabitDone, onceDoneLog, periodProgress, postponeActivity, setActivityStatus, setHabit, toggleHabit, toggleOnceGoal } from '@/lib/domain';
 import { SwipeToDelete } from '@/components/swipe-delete';
 import { deleteActivity, deleteHabit, deleteMed } from '@/lib/deletes';
 import { useI18n } from '@/lib/i18n';
-import { clearDose, doseLabel, doseTiming, forgetSkipReason, rememberSkipReason, slotLabel, type DoseItem } from '@/lib/meds';
+import { clearDose, doseLabel, doseTiming, forgetSkipReason, rememberSkipReason, slotLabel, takenLocal, type DoseItem } from '@/lib/meds';
 import { markDose, snoozeDose } from '@/lib/notifications';
 import { useStore } from '@/lib/store';
 import { space, useTheme, type Palette } from '@/lib/theme';
 import type { ActivityItem, HabitItem } from '@/lib/today';
 import type { Habit, HabitLog, MedKind } from '@/lib/types';
 
-type Mark = 'done' | 'skipped' | 'open' | 'due';
+export type Mark = 'done' | 'skipped' | 'open' | 'due';
 
-function CheckCircle({ mark, onPress, onLongPress, label, color, disabled }: { mark: Mark; onPress: () => void; onLongPress?: () => void; label: string; color?: string; disabled?: boolean }) {
+export function CheckCircle({ mark, onPress, onLongPress, label, color, disabled }: { mark: Mark; onPress: () => void; onLongPress?: () => void; label: string; color?: string; disabled?: boolean }) {
   const { c } = useTheme();
   const tint = color ?? c.accent;
   const filled = mark === 'done';
@@ -250,7 +251,7 @@ function SkipSheet({ title, onSkip, onClose }: { title: string; onSkip: (reason:
           </Txt>
         </>
       ) : null}
-      <Field label={t('meds.skipReason')} value={reason} onChangeText={setReason} placeholder={t('meds.skipReasonPlaceholder')} onSubmitEditing={() => skip(reason)} />
+      <Field label={t('meds.skipReason')} value={reason} onChangeText={setReason} placeholder={t('meds.skipReasonPlaceholder')} onSubmitEditing={() => skip(reason)} style={{ marginBottom: 0 }} />
     </Sheet>
   );
 }
@@ -260,7 +261,7 @@ function notAfterNow(ms: number): number {
 }
 
 export function DoseRow({ item }: { item: DoseItem }) {
-  const { t, d, fmtMin } = useI18n();
+  const { t, d, fmtMin, lang } = useI18n();
   const { c } = useTheme();
   const [sheet, setSheet] = useState<'actions' | 'time' | 'skip' | null>(null);
   const [takenTime, setTakenTime] = useState('');
@@ -269,16 +270,17 @@ export function DoseRow({ item }: { item: DoseItem }) {
     state === 'snoozed' && log?.snoozeUntil
       ? t('status.snoozed', { time: timeOf(log.snoozeUntil) })
       : state === 'taken' && log?.takenAt
-        ? t('meds.takenAt', { time: timeOf(log.takenAt) })
+        ? t('meds.takenAt', { time: timeOf(takenLocal(log) ?? log.takenAt) })
         : state === 'skipped' && log?.skipReason
           ? `${t('status.skipped')} · ${log.skipReason}`
           : t(`status.${state}` as 'status.upcoming');
-  const timing = state === 'taken' && log?.takenAt ? doseTiming(item.date, item.time, item.until, log.takenAt, item.med.onTimeMin) : null;
+  const taken = takenLocal(log);
+  const timing = state === 'taken' && taken !== null ? doseTiming(item.date, item.time, item.until, taken, item.med.onTimeMin) : null;
   const timingText = timing && timing.kind !== 'onTime' ? t(timing.kind === 'early' ? 'meds.early' : 'meds.late', { time: fmtMin(timing.minutes) }) : null;
   const timingColor = timing?.kind === 'early' ? c.info : timing?.kind === 'late' ? c.warning : c.success;
   const statusColor = state === 'due' ? c.accent : state === 'unrecorded' ? (isEditableDay(item.date) ? c.warning : c.danger) : state === 'snoozed' ? c.info : undefined;
   const resolved = state === 'taken' || state === 'skipped';
-  const doseText = doseLabel(log?.dose ?? med.dose, log?.unit ?? med.unit);
+  const doseText = doseLabel(log?.dose ?? med.dose, log?.unit ?? med.unit, lang);
   const takenHighlight = state === 'taken' && log?.takenAt ? { text: [statusLabel, timingText].filter(Boolean).join(' · '), color: timingColor } : undefined;
   const meta = [slotLabel(item.time, item.until, d.meds.dayParts), doseText, med.meal !== 'any' ? d.meds.meals[med.meal] : null, takenHighlight ? null : statusLabel].filter(Boolean).join(' · ');
   const close = () => setSheet(null);
@@ -287,7 +289,7 @@ export function DoseRow({ item }: { item: DoseItem }) {
     fn();
   };
   const pickTakenTime = () => {
-    setTakenTime(timeOf(log?.takenAt ?? notAfterNow(at(item.date, item.time).getTime())));
+    setTakenTime(timeOf(takenLocal(log) ?? notAfterNow(at(item.date, item.time).getTime())));
     setSheet('time');
   };
   const saveTakenTime = (time: string) => {
@@ -361,7 +363,7 @@ export function DoseRow({ item }: { item: DoseItem }) {
               <ListRow icon="alarm-outline" title={t('meds.atScheduled', { time: item.time })} onPress={() => saveTakenTime(item.time)} />
               {item.date === toKey(new Date()) ? <ListRow icon="flash-outline" title={t('meds.takenNow')} onPress={() => saveTakenTime(timeOf(new Date()))} /> : null}
             </Card>
-            <TimeField label={t('common.time')} value={takenTime} onChange={setTakenTime} />
+            <TimeField label={t('common.time')} value={takenTime} onChange={setTakenTime} style={{ marginBottom: 0 }} />
           </Sheet>
         )}
       </SheetPresence>

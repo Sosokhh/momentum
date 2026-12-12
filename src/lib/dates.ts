@@ -98,6 +98,14 @@ export function timeOf(date: Date | number): TimeHM {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+export function tzOffset(ms: number = Date.now()): number {
+  return -new Date(ms).getTimezoneOffset();
+}
+
+export function asRecorded(ms: number, tz: number | undefined): number {
+  return tz === undefined ? ms : ms + (tz - tzOffset(ms)) * 60000;
+}
+
 export function nowMinutes(): number {
   const d = new Date();
   return d.getHours() * 60 + d.getMinutes();

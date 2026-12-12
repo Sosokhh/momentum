@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
-import { FlatList, Pressable, View } from 'react-native';
-import Animated, { Easing, useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useEffect, useRef, useState } from 'react';
+import { FlatList, Pressable, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import Animated, { Easing, useAnimatedProps, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
 
 import { tap, Txt } from '@/components/ui';
@@ -23,6 +23,8 @@ const R = (SIZE - STROKE) / 2;
 const CIRC = 2 * Math.PI * R;
 const DASH_R = 19.25;
 const DASH_SEG = (2 * Math.PI * DASH_R) / 13;
+const STEP = ITEM + GAP;
+const SLIDE_MS = 260;
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -74,6 +76,54 @@ function ProgressRing({ progress, colors, track, goal }: { progress: number; col
   );
 }
 
+function SelectionPill({ index }: { index: number }) {
+  const { c } = useTheme();
+  const x = useSharedValue(index * STEP);
+  useEffect(() => {
+    x.set(withTiming(index * STEP, { duration: SLIDE_MS, easing: Easing.out(Easing.cubic) }));
+  }, [x, index]);
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
+  return (
+    <View style={{ width: 0, flex: 1 }}>
+      <Animated.View style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, width: ITEM, borderRadius: 18, backgroundColor: c.surface }, slide]} />
+    </View>
+  );
+}
+
+function itemStart(index: number) {
+  return space.gutter + index * STEP;
+}
+
+function nearEdge(index: number, offset: number, width: number) {
+  const start = itemStart(index);
+  return start < offset + STEP || start + ITEM > offset + width - STEP;
+}
+
+function centredOffset(index: number, width: number, count: number) {
+  const max = space.gutter * 2 + count * STEP - GAP - width;
+  return Math.min(Math.max(0, itemStart(index) + ITEM / 2 - width / 2), Math.max(0, max));
+}
+
+function useKeepVisible(selectedIndex: number, count: number, initialOffset: number) {
+  const list = useRef<FlatList<DateKey>>(null);
+  const view = useRef({ offset: initialOffset, width: 0 });
+  const shown = useRef(selectedIndex);
+  useEffect(() => {
+    if (shown.current === selectedIndex) return;
+    shown.current = selectedIndex;
+    const { offset, width } = view.current;
+    if (!width || !nearEdge(selectedIndex, offset, width)) return;
+    list.current?.scrollToOffset({ offset: centredOffset(selectedIndex, width, count), animated: true });
+  }, [selectedIndex, count]);
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    view.current.offset = e.nativeEvent.contentOffset.x;
+  };
+  const onLayout = (e: LayoutChangeEvent) => {
+    view.current.width = e.nativeEvent.layout.width;
+  };
+  return { list, onScroll, onLayout };
+}
+
 export function DayStrip({
   today,
   selected,
@@ -93,10 +143,16 @@ export function DayStrip({
   const goal = goalPct > 0 ? goalPct / 100 : 0.85;
   const [first] = useState(() => addDays(today, -BEFORE));
   const days = Array.from({ length: BEFORE + AFTER + 1 }, (_, i) => addDays(first, i));
-  const start = Math.max(0, diffDays(first, selected) - 3);
+  const selectedIndex = diffDays(first, selected);
+  const start = Math.max(0, selectedIndex - 3);
+  const { list, onScroll, onLayout } = useKeepVisible(selectedIndex, days.length, start * STEP);
 
   return (
     <FlatList
+      ref={list}
+      onScroll={onScroll}
+      onLayout={onLayout}
+      scrollEventThrottle={16}
       horizontal
       data={days}
       keyExtractor={(day) => day}
@@ -105,6 +161,7 @@ export function DayStrip({
       getItemLayout={(_, index) => ({ length: ITEM + GAP, offset: (ITEM + GAP) * index, index })}
       contentContainerStyle={{ paddingHorizontal: space.gutter }}
       style={{ marginHorizontal: -space.gutter }}
+      ListHeaderComponent={<SelectionPill index={selectedIndex} />}
       renderItem={({ item: day }) => {
         const isSel = day === selected;
         const isToday = day === today;
@@ -126,8 +183,6 @@ export function DayStrip({
               alignItems: 'center',
               gap: space.sm,
               paddingVertical: space.sm,
-              borderRadius: 18,
-              backgroundColor: isSel ? c.surface : 'transparent',
             }}
           >
             <Txt v="caption" color={isSel || isToday ? c.text : c.textDim} style={{ fontWeight: isSel ? '600' : '400' }}>

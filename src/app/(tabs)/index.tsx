@@ -2,13 +2,17 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
+import Animated, { LayoutAnimationConfig } from 'react-native-reanimated';
 
 import { ProgressRing } from '@/components/charts';
+import { layout, useStepEnter } from '@/components/motion';
 import { Confetti } from '@/components/confetti';
 import { DayStrip, dayStatus } from '@/components/day-strip';
 import { FLAME, useStreak } from '@/components/streak';
+import { ReminderSheet, RemindersSection } from '@/components/reminders';
 import { ActivityRow, RestDayRow, DoseRow, HabitCheck } from '@/components/rows';
-import { Banner, Button, Card, CountUp, IconBadge, IconButton, ListRow, Screen, Section, Sheet, Txt, type IconName } from '@/components/ui';
+import { TrackerSheet } from '@/components/tracker-sheet';
+import { Banner, Button, Card, CountUp, IconBadge, IconButton, ListRow, Screen, Section, Sheet, SheetPresence, Txt, type IconName } from '@/components/ui';
 import { isEditableDay, toKey } from '@/lib/dates';
 import { focusMinutesOn, goalsSummary, socialTargetFor } from '@/lib/domain';
 import { netWorth } from '@/lib/finance';
@@ -17,12 +21,14 @@ import { useI18n } from '@/lib/i18n';
 import { topicColors } from '@/lib/learn';
 import { doseLabel, slotLabel } from '@/lib/meds';
 import { cleanBar, navItem, toolEnabled, type NavId } from '@/lib/nav';
+import { blankReminder, homeReminders } from '@/lib/reminders';
 import { useToolHidden } from '@/lib/tool-lock';
 import { getState, useStore } from '@/lib/store';
 import { space, useTheme } from '@/lib/theme';
 import { completion, dayPlan, filterPlan, goalReached, nextAction, useNow } from '@/lib/today';
 import { mealsOn, waterOn } from '@/lib/nutrition';
-import { changeTracker, formatAmount, sortedTrackers, valueOn } from '@/lib/trackers';
+import type { Reminder, Tracker } from '@/lib/types';
+import { blankTracker, changeTracker, formatAmount, sortedTrackers, valueOn } from '@/lib/trackers';
 
 function Tool({ label, status, href, icon, color, bg, onAdd }: { label: string; status: string; href: Href; icon: IconName; color: string; bg: string; onAdd?: () => void }) {
   const { c } = useTheme();
@@ -43,7 +49,7 @@ function Tool({ label, status, href, icon, color, bg, onAdd }: { label: string; 
 
 export default function Home() {
   const fmtMoney = useFmtMoney();
-  const { t, fmtDate, d } = useI18n();
+  const { t, fmtDate, d, lang } = useI18n();
   const { c } = useTheme();
   const now = useNow();
   const meds = useStore((s) => s.meds);
@@ -68,11 +74,16 @@ export default function Home() {
   const bills = useStore((s) => s.bills);
   const settings = useStore((s) => s.settings);
   const [quickAdd, setQuickAdd] = useState(false);
+  const reminders = homeReminders(useStore((s) => s.reminders), now);
+  const [reminderEdit, setReminderEdit] = useState<Reminder | null>(null);
+  const [newTracker, setNewTracker] = useState<Tracker | null>(null);
+  const addReminder = () => setReminderEdit(blankReminder());
   const { streak } = useStreak();
   const today = toKey(new Date(now));
   const [picked, setPicked] = useState<string | null>(null);
   const selected = picked ?? today;
   const isToday = selected === today;
+  const dayEnter = useStepEnter(selected);
 
   const src = { meds, doseLogs, activities, activityLogs, habits, habitLogs };
   const plan = filterPlan(dayPlan(src, selected, now), settings.tools);
@@ -123,7 +134,6 @@ export default function Home() {
     { id: 'habits', icon: 'checkmark-circle', color: c.accent, bg: c.accentSoft, status: '' },
     { id: 'progress', icon: 'stats-chart', color: c.info, bg: c.infoSoft, status: '' },
     { id: 'recovery', icon: 'leaf', color: c.success, bg: c.successSoft, status: '' },
-    { id: 'badges', icon: 'ribbon', color: c.focus, bg: c.focusSoft, status: t('badges.days', { count: streak.current }) },
   ];
   const hour = new Date(now).getHours();
   const greeting = hour >= 5 && hour < 12 ? t('home.greetingMorning') : hour < 18 ? t('home.greetingDay') : t('home.greetingEvening');
@@ -131,14 +141,14 @@ export default function Home() {
 
   return (
     <Screen
-      overline={name ? greeting : undefined}
-      title={name || greeting}
+      fitTitle
+      title={name ? `${greeting}, ${name}` : greeting}
       right={
         <>
           <Pressable
             onPress={() => router.push('/badges')}
             accessibilityLabel={t('badges.dayStreak')}
-            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, height: 40, paddingHorizontal: space.md, borderRadius: 20, backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 })}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 40, paddingHorizontal: space.md, borderRadius: 20, backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 })}
           >
             <Ionicons name="flame" size={20} color={streak.current > 0 ? FLAME : c.textFaint} />
             <Txt style={{ fontWeight: '700', fontVariant: ['tabular-nums'] }}>{streak.current}</Txt>
@@ -158,7 +168,8 @@ export default function Home() {
         <DayStrip today={today} selected={selected} onSelect={(day) => setPicked(day === today ? null : day)} statusFor={statusFor} futureSelectable={false} />
       </View>
 
-      <View>
+      <LayoutAnimationConfig skipEntering>
+      <Animated.View key={selected} entering={dayEnter}>
       <Card tone={celebrated ? undefined : 'accent'} bg={celebrated ? c.successSoft : undefined} style={{ flexDirection: 'row', alignItems: 'center', gap: space.gutter, marginTop: space.md }}>
         <ProgressRing value={comp.ratio} size={88} stroke={8} track={c.surface} color={celebrated ? c.success : undefined}>
           {perfect ? <Ionicons name="trophy" size={34} color={c.success} /> : <CountUp v="h2" color={good ? c.success : undefined} value={Math.round(comp.ratio * 100)} suffix="%" />}
@@ -199,7 +210,7 @@ export default function Home() {
               <Txt v="h2" numberOfLines={2}>
                 {next.item.med.name}
               </Txt>
-              <Txt>{[slotLabel(next.item.time, next.item.until, d.meds.dayParts), doseLabel(next.item.med.dose, next.item.med.unit)].filter(Boolean).join(' · ')}</Txt>
+              <Txt>{[slotLabel(next.item.time, next.item.until, d.meds.dayParts), doseLabel(next.item.med.dose, next.item.med.unit, lang)].filter(Boolean).join(' · ')}</Txt>
             </>
           ) : next.type === 'activity' ? (
             <>
@@ -216,8 +227,15 @@ export default function Home() {
         </View>
       </Card>
       {perfect && settings.lastPerfectDay !== today ? <Confetti onDone={() => getState().updateSettings({ lastPerfectDay: today })} /> : null}
-      </View>
+      </Animated.View>
+      </LayoutAnimationConfig>
 
+      <Animated.View layout={layout}>
+        <RemindersSection items={reminders} now={now} onAdd={addReminder} onEdit={setReminderEdit} />
+      </Animated.View>
+
+      <LayoutAnimationConfig skipEntering>
+      <Animated.View key={selected} entering={dayEnter} layout={layout}>
       {shown('meds') && plan.doses.length > 0 ? (
         <Section title={t('home.doses')} icon="medkit" color={c.meds}>
           <Card list>
@@ -262,7 +280,10 @@ export default function Home() {
           />
         </Card>
       ) : null}
+      </Animated.View>
+      </LayoutAnimationConfig>
 
+      <Animated.View layout={layout}>
       <Section title={t('more.title')} action={<Button small kind="ghost" icon="options-outline" label={t('common.edit')} onPress={() => router.push('/tools')} />}>
         <Card list>
           {tools
@@ -287,10 +308,21 @@ export default function Home() {
             );
           })}
         </Card>
-        <Button kind="secondary" icon="add" label={t('tools.create')} onPress={() => router.push('/tools')} style={{ marginTop: space.md }} />
+        <Button kind="secondary" icon="add" label={t('tools.create')} onPress={() => setNewTracker(blankTracker(trackers.length))} style={{ marginTop: space.md }} />
       </Section>
+      </Animated.View>
 
+      {reminderEdit ? null : (
       <Sheet visible={quickAdd} onClose={() => setQuickAdd(false)} title={t('quickAdd.title')}>
+        <ListRow
+          icon="notifications-outline"
+          iconColor={c.accent}
+          title={t('reminders.add')}
+          onPress={() => {
+            setQuickAdd(false);
+            addReminder();
+          }}
+        />
         {(
           [
             ['checkbox-outline', t('home.addTask'), '/focus', 'focus'],
@@ -318,6 +350,9 @@ export default function Home() {
           />
         ))}
       </Sheet>
+      )}
+      <SheetPresence item={newTracker}>{(item) => <TrackerSheet key={item.id} tracker={item} onClose={() => setNewTracker(null)} />}</SheetPresence>
+      <SheetPresence item={reminderEdit}>{(item) => <ReminderSheet key={item.id} item={item} onClose={() => setReminderEdit(null)} />}</SheetPresence>
     </Screen>
   );
 }

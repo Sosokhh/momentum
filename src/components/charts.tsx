@@ -1,11 +1,15 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Pressable, Text, View, type LayoutChangeEvent } from 'react-native';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, View, type LayoutChangeEvent, type StyleProp, type TextStyle } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, useAnimatedProps, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Line, Path, Rect, Circle as Dot } from 'react-native-svg';
 
-import { addDays, daysInMonth, startOfMonth, todayKey, weekdayOf } from '@/lib/dates';
+import { enterFade } from '@/components/motion';
+import { Text } from '@/components/text';
+import { IconButton, Row, Txt } from '@/components/ui';
+import { addDays, addMonths, daysInMonth, startOfMonth, todayKey, weekdayOf } from '@/lib/dates';
 import { useI18n } from '@/lib/i18n';
-import { space, useTheme } from '@/lib/theme';
+import { space, useTheme, type Palette } from '@/lib/theme';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const EASE = { duration: 750, easing: Easing.out(Easing.cubic) };
@@ -103,7 +107,7 @@ export function BarChart({
       ) : (
         <View style={{ height: chartH }} />
       )}
-      <View style={{ flexDirection: 'row', gap, marginTop: 6 }}>
+      <View style={{ flexDirection: 'row', gap, marginTop: space.sm }}>
         {data.map((d, i) => (
           <View key={i} style={{ width: slot || undefined, flex: slot ? undefined : 1, alignItems: 'center' }}>
             {i % labelEvery === 0 ? (
@@ -169,53 +173,150 @@ export function LineChart({ points, height = 140, format = (v: number) => String
 
 export type DayTone = 'full' | 'partial' | 'none' | 'missed' | 'empty' | 'future';
 
-export function MonthGrid({ month, toneFor, selected, onSelect }: { month: string; toneFor: (date: string) => DayTone; selected?: string; onSelect?: (date: string) => void }) {
+export type DayToneLabels = Partial<Record<DayTone, string>>;
+
+const SWIPE_DISTANCE = 48;
+
+function isLatestMonth(month: string) {
+  return month >= startOfMonth(todayKey());
+}
+
+function swipeStep(translationX: number) {
+  if (Math.abs(translationX) < SWIPE_DISTANCE) return 0;
+  return translationX < 0 ? 1 : -1;
+}
+
+function stepMonth(month: string, step: number) {
+  if (step === 0 || (step > 0 && isLatestMonth(month))) return month;
+  return addMonths(month, step);
+}
+
+function useMonthSwipe(month: string, onMonthChange?: (month: string) => void) {
+  return useMemo(
+    () =>
+      Gesture.Pan()
+        .enabled(!!onMonthChange)
+        .activeOffsetX([-24, 24])
+        .failOffsetY([-12, 12])
+        .runOnJS(true)
+        .onEnd((e) => {
+          const next = stepMonth(month, swipeStep(e.translationX));
+          if (next !== month) onMonthChange?.(next);
+        }),
+    [month, onMonthChange],
+  );
+}
+
+export function MonthNav({ month, label, onChange, labelStyle }: { month: string; label: string; onChange: (month: string) => void; labelStyle?: StyleProp<TextStyle> }) {
+  const { t } = useI18n();
+  return (
+    <Row gap={0}>
+      <IconButton icon="chevron-back" label={t('common.prevMonth')} onPress={() => onChange(addMonths(month, -1))} />
+      <Txt style={labelStyle}>{label}</Txt>
+      <IconButton icon="chevron-forward" label={t('common.nextMonth')} disabled={isLatestMonth(month)} onPress={() => onChange(addMonths(month, 1))} />
+    </Row>
+  );
+}
+
+function dayLabel(date: string, tone: DayTone, fmtDate: (key: string, withWeekday?: boolean) => string, toneLabels?: DayToneLabels) {
+  return [fmtDate(date, true), toneLabels?.[tone]].filter(Boolean).join(', ');
+}
+
+export function MonthGrid({
+  month,
+  toneFor,
+  selected,
+  onSelect,
+  onMonthChange,
+  toneLabels,
+}: {
+  month: string;
+  toneFor: (date: string) => DayTone;
+  selected?: string;
+  onSelect?: (date: string) => void;
+  onMonthChange?: (month: string) => void;
+  toneLabels?: DayToneLabels;
+}) {
   const { c } = useTheme();
-  const { d } = useI18n();
+  const { d, fmtDate } = useI18n();
+  const swipe = useMonthSwipe(month, onMonthChange);
   const first = startOfMonth(month);
   const offset = weekdayOf(first);
   const count = daysInMonth(first);
   const today = todayKey();
   const cells: (string | null)[] = [...Array(offset).fill(null), ...Array.from({ length: count }, (_, i) => addDays(first, i))];
   while (cells.length % 7 !== 0) cells.push(null);
-  const bg = (tone: DayTone) =>
-    tone === 'full' ? c.accent : tone === 'partial' ? c.accentSoft : tone === 'none' ? c.surfaceAlt : tone === 'missed' ? c.dangerSoft : 'transparent';
   return (
-    <View>
-      <View style={{ flexDirection: 'row', marginBottom: space.xs }}>
-        {d.weekdaysShort.map((w) => (
-          <Text key={w} style={{ flex: 1, textAlign: 'center', fontSize: 13, color: c.textFaint }}>
-            {w}
-          </Text>
-        ))}
+    <GestureDetector gesture={swipe}>
+      <View collapsable={false}>
+        <View style={{ flexDirection: 'row', marginBottom: space.sm }}>
+          {d.weekdaysShort.map((w) => (
+            <Text key={w} style={{ flex: 1, textAlign: 'center', fontSize: 13, color: c.textFaint }}>
+              {w}
+            </Text>
+          ))}
+        </View>
+        <Animated.View key={month} entering={enterFade} style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+          {cells.map((date, i) => {
+            if (!date) return <View key={i} style={styles.daySlot} />;
+            const tone = date > today ? 'future' : toneFor(date);
+            return <MonthDay key={i} date={date} tone={tone} label={dayLabel(date, tone, fmtDate, toneLabels)} isToday={date === today} selected={selected === date} onSelect={onSelect} />;
+          })}
+        </Animated.View>
       </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-        {cells.map((date, i) => {
-          if (!date) return <View key={i} style={{ width: `${100 / 7}%`, aspectRatio: 1 }} />;
-          const tone = date > today ? 'future' : toneFor(date);
-          const isSel = selected === date;
-          return (
-            <Pressable key={i} disabled={!onSelect} onPress={() => onSelect?.(date)} style={{ width: `${100 / 7}%`, aspectRatio: 1, padding: 3 }}>
-              <View
-                style={{
-                  flex: 1,
-                  borderRadius: 10,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: bg(tone),
-                  borderWidth: isSel || date === today ? 1.5 : 0,
-                  borderColor: isSel ? c.text : c.accent,
-                }}
-              >
-                <Text style={{ fontSize: 13, color: tone === 'full' ? c.onAccent : tone === 'missed' ? c.danger : tone === 'future' ? c.textFaint : c.text, fontVariant: ['tabular-nums'] }}>
-                  {Number(date.slice(8))}
-                </Text>
-              </View>
-            </Pressable>
-          );
-        })}
+    </GestureDetector>
+  );
+}
+
+function dotColor(tone: DayTone, c: Palette) {
+  if (tone === 'full') return c.success;
+  if (tone === 'partial') return c.warning;
+  if (tone === 'missed') return c.danger;
+  if (tone === 'none') return c.textFaint;
+  return 'transparent';
+}
+
+function dayFill(tone: DayTone, isToday: boolean, c: Palette) {
+  if (isToday) return c.text;
+  return tone === 'future' ? 'transparent' : c.bg;
+}
+
+function dayText(tone: DayTone, isToday: boolean, c: Palette) {
+  if (isToday) return c.bg;
+  return tone === 'future' ? c.textFaint : c.text;
+}
+
+function MonthDay({
+  date,
+  tone,
+  label,
+  isToday,
+  selected,
+  onSelect,
+}: {
+  date: string;
+  tone: DayTone;
+  label: string;
+  isToday: boolean;
+  selected: boolean;
+  onSelect?: (date: string) => void;
+}) {
+  const { c } = useTheme();
+  return (
+    <Pressable
+      disabled={!onSelect}
+      onPress={() => onSelect?.(date)}
+      accessible
+      accessibilityRole={onSelect ? 'button' : 'text'}
+      accessibilityLabel={label}
+      accessibilityState={{ selected }}
+      style={styles.daySlot}
+    >
+      <View style={[styles.day, { backgroundColor: dayFill(tone, isToday, c), borderColor: selected && !isToday ? c.text : 'transparent' }]}>
+        <Text style={{ fontSize: 13, color: dayText(tone, isToday, c), fontWeight: isToday ? '600' : '400', fontVariant: ['tabular-nums'] }}>{Number(date.slice(8))}</Text>
+        <View style={[styles.dayDot, { backgroundColor: dotColor(tone, c) }]} />
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -229,3 +330,9 @@ export function MiniBar({ value, color, height = 6, track }: { value: number; co
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  daySlot: { width: `${100 / 7}%`, aspectRatio: 1, padding: 3 },
+  day: { flex: 1, borderRadius: 4, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', gap: 8 },
+  dayDot: { width: 14, height: 4, borderRadius: 2 },
+});

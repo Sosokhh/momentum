@@ -2,11 +2,12 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useNavigation, usePreventRemove } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { Text } from '@/components/text';
 import { EndConfirm } from '@/components/focus-start';
 import { FocusBackground } from '@/components/focus-background';
 import { usePressScale, AnimatedPressable } from '@/components/motion';
@@ -202,7 +203,7 @@ export default function ImmersiveFocus() {
 
 const styles = StyleSheet.create({
   chip: { height: 40, width: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.16)' },
-  pill: { height: 40, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, backgroundColor: 'rgba(255,255,255,0.16)' },
+  pill: { height: 40, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, backgroundColor: 'rgba(255,255,255,0.16)' },
   chipText: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
   caption: { color: 'rgba(255,255,255,0.9)', fontSize: 16, textShadowColor: 'rgba(0,0,0,0.35)', textShadowRadius: 8 },
   task: { color: '#FFFFFF', fontSize: 20, fontWeight: '600', textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.35)', textShadowRadius: 8 },

@@ -97,7 +97,7 @@ export function WeekSummary({ sessions, goal, today, weekStart }: SummaryProps) 
             return <View key={day} style={{ flex: 1, height: Math.max(4, (values[i] / top) * BAR_HEIGHT), borderRadius: 4, backgroundColor: future || values[i] === 0 ? c.surfaceAlt : met ? c.learn : c.learnSoft }} />;
           })}
         </View>
-        <Row gap={space.sm} style={{ marginTop: 6 }}>
+        <Row gap={space.sm} style={{ marginTop: space.sm }}>
           {days.map((day, i) => (
             <Txt key={day} v="caption" style={{ flex: 1, textAlign: 'center', fontWeight: day === today ? '700' : '400' }} color={day === today ? c.text : undefined}>
               {d.weekdaysShort[i]}
@@ -141,9 +141,9 @@ export function TopicsSummary({ sessions, topics, goal, today, weekStart }: Summ
               <View key={topic.id} style={{ flex: minutes, backgroundColor: topicColors(c, topic.color).fg }} />
             ))}
           </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space.lg, rowGap: 6 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space.lg, rowGap: space.sm }}>
             {parts.map(({ topic, minutes }) => (
-              <Row key={topic.id} gap={6}>
+              <Row key={topic.id} gap={space.xs}>
                 <View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: topicColors(c, topic.color).fg }} />
                 <Txt v="caption">
                   {topic.name} {fmtMin(minutes)}

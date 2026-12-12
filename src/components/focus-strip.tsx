@@ -1,9 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, usePathname } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import Animated, { FadeInUp, FadeOutUp, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 
+import { Text } from '@/components/text';
 import { formatClock } from '@/lib/dates';
 import { pauseFocus, reconcileFocus, remainingMs, resumeFocus } from '@/lib/focus';
 import { useI18n } from '@/lib/i18n';

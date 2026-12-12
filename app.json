@@ -11,6 +11,9 @@
       "icon": "./assets/images/icon.png",
       "bundleIdentifier": "com.personal.momentum",
       "appleTeamId": "TR2XA9HTPU",
+      "entitlements": {
+        "com.apple.developer.usernotifications.time-sensitive": true
+      },
       "supportsTablet": false,
       "infoPlist": {
         "NSFaceIDUsageDescription": "Momentum uses Face ID to lock your personal health data.",

@@ -68,6 +68,7 @@ export interface DoseLog {
   unit: string;
   recordedAt: number;
   skipReason?: string;
+  tz?: number;
 }
 
 export type ActivityKind =
@@ -218,6 +219,7 @@ export interface FocusSession {
   habitId?: string | null;
   topicId?: string | null;
   blocked?: boolean;
+  tz?: number;
 }
 
 export type PresetKind = 'deep' | 'quick' | 'study' | 'gym' | 'custom';
@@ -337,6 +339,7 @@ export interface UrgeLog {
   triggers: string[];
   note: string;
   createdAt: number;
+  tz?: number;
 }
 
 export interface Tracker {
@@ -623,6 +626,7 @@ export interface Settings {
   seedsLocalized: Language | '';
   legacyDraftsRemoved: boolean;
   prepsMigrated: boolean;
+  tzStamped?: boolean;
   focusScene: 'ocean' | 'forest' | 'night' | 'sunset';
   focusBgType: 'scene' | 'image' | 'video';
   focusBgUri: string;
@@ -638,6 +642,7 @@ export interface Settings {
   lockedTools: string[];
   badgesInitialized: boolean;
   socialStartDate: DateKey;
+  lastOpenedAt?: number;
   socialBaselineMin: number;
   socialGoalMin: number;
   socialReminder: TimeHM;
@@ -689,6 +694,7 @@ export interface Collections {
   badges: EarnedBadge;
   recoveries: Recovery;
   urgeLogs: UrgeLog;
+  reminders: Reminder;
 }
 
 export type CollectionName = keyof Collections;
@@ -731,6 +737,17 @@ export const COLLECTION_NAMES: CollectionName[] = [
   'badges',
   'recoveries',
   'urgeLogs',
+  'reminders',
 ];
 
 export type CollectionState = { [K in CollectionName]: Record<string, Collections[K]> };
+
+export interface Reminder {
+  id: string;
+  text: string;
+  remindAt: number | null;
+  doneAt: number | null;
+  pinned?: boolean;
+  createdAt: number;
+  tz?: number;
+}

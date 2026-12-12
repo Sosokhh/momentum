@@ -21,7 +21,7 @@
     introSeen: true,
     setupComplete: true,
     userName: settings.userName || 'Soso',
-    tools: ['training', 'meds', 'nutrition', 'focus', 'wealth', 'social', 'trading', 'recovery', 'badges'],
+    tools: ['training', 'meds', 'nutrition', 'focus', 'wealth', 'social', 'trading', 'recovery'],
   });
   localStorage.setItem('momentum:meta:settings', JSON.stringify(settings));
 
@@ -234,6 +234,18 @@
     tasks[id] = { id, date: today, title, top, done: false, time, createdAt: now - (3 - i) * 3600e3 };
   });
   save('tasks', tasks);
+
+  const reminders = load('reminders');
+  const tz = -new Date(now).getTimezoneOffset();
+  [
+    ['Buy flowers (test)', null, false],
+    ['Call mum (test)', at(today, '21:00'), false],
+    ['Pick up the parcel (test)', at(key(now + DAY), '09:00'), true],
+  ].forEach(([text, remindAt, pinned], i) => {
+    const id = `t-reminder-${i}`;
+    reminders[id] = { id, text, remindAt, doneAt: null, pinned, createdAt: now - (3 - i) * 3600e3, tz };
+  });
+  save('reminders', reminders);
 
   location.href = '/';
   return 'Test data added';

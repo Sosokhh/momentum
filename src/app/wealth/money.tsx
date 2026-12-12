@@ -121,7 +121,7 @@ function TxnSheet({ initial, onClose }: { initial: Txn; onClose: () => void }) {
       ) : null}
       <DateField label={t('common.date')} value={form.date} onChange={(date) => set({ date })} />
       {form.kind !== 'transfer' ? <Field label={t('wealth.txn.category')} value={form.category} onChangeText={(category) => set({ category })} /> : null}
-      <Field label={t('common.note')} value={form.note} onChangeText={(note) => set({ note })} />
+      <Field label={t('common.note')} value={form.note} onChangeText={(note) => set({ note })} style={{ marginBottom: 0 }} />
     </Sheet>
   );
 }

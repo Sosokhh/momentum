@@ -1,8 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 
+import { Text } from '@/components/text';
 import { tap } from '@/components/ui';
 import { space, useTheme } from '@/lib/theme';
 
@@ -17,7 +18,7 @@ export function PinDots({ length, filled, error }: { length: number; filled: num
   }, [error, shake]);
   const style = useAnimatedStyle(() => ({ transform: [{ translateX: shake.get() }] }));
   return (
-    <Animated.View style={[{ flexDirection: 'row', gap: 18, justifyContent: 'center', height: 20 }, style]}>
+    <Animated.View style={[{ flexDirection: 'row', gap: space.lg, justifyContent: 'center', height: 20 }, style]}>
       {Array.from({ length }, (_, i) => (
         <View key={i} style={{ width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: error && filled === 0 ? c.danger : c.text, backgroundColor: i < filled ? c.text : 'transparent' }} />
       ))}

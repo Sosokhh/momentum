@@ -1,11 +1,12 @@
 import { Image } from 'expo-image';
 import { useEffect, useState, type ReactNode } from 'react';
-import { AppState, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Modal, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 
+import { Text } from '@/components/text';
 import { useStore } from '@/lib/store';
-import { useTheme } from '@/lib/theme';
+import { space, useTheme } from '@/lib/theme';
 import type { PageBg, PageBgRotate } from '@/lib/types';
 
 const ROTATING: PageBg[] = ['mountains', 'waves', 'clouds', 'snow', 'skiing', 'forest', 'stars'];
@@ -283,7 +284,7 @@ export function BackgroundPreview({ label, onClose }: { label: string; onClose: 
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: c.bg }]}>
         <PageBackground />
-        <Animated.View entering={FadeIn.delay(150).duration(300)} style={{ position: 'absolute', top: '42%', alignSelf: 'center', paddingHorizontal: 18, paddingVertical: 10, borderRadius: 999, backgroundColor: c.surface }}>
+        <Animated.View entering={FadeIn.delay(150).duration(300)} style={{ position: 'absolute', top: '42%', alignSelf: 'center', paddingHorizontal: space.lg, paddingVertical: space.sm, borderRadius: 999, backgroundColor: c.surface }}>
           <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>{label}</Text>
         </Animated.View>
       </Pressable>

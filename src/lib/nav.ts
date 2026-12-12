@@ -33,8 +33,8 @@ export function navItem(id: string): NavItem | undefined {
   return NAV_ITEMS.find((i) => i.id === id);
 }
 
-export const CORE_TOOLS: NavId[] = ['index', 'habits', 'progress'];
-export const TOGGLEABLE_TOOLS: NavId[] = ['training', 'meds', 'nutrition', 'focus', 'wealth', 'social', 'trading', 'recovery', 'badges'];
+export const CORE_TOOLS: NavId[] = ['index', 'habits', 'progress', 'badges'];
+export const TOGGLEABLE_TOOLS: NavId[] = ['meds', 'training', 'nutrition', 'focus', 'wealth', 'social', 'trading', 'recovery'];
 
 export function toolEnabled(id: string, tools: readonly string[] | undefined): boolean {
   return CORE_TOOLS.includes(id as NavId) || (tools ?? TOGGLEABLE_TOOLS).includes(id);

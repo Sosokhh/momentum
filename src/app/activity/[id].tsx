@@ -120,8 +120,8 @@ export default function ActivityEditor() {
             label={exercises[eid]?.name ?? '—'}
             right={
               <Row gap={0}>
-                {i > 0 ? <IconButton icon="arrow-up" size={18} color={c.textDim} onPress={() => set({ exerciseIds: form.exerciseIds.map((x, j) => (j === i - 1 ? eid : j === i ? form.exerciseIds[i - 1] : x)) })} /> : null}
-                <IconButton icon="close" size={18} color={c.textFaint} onPress={() => set({ exerciseIds: form.exerciseIds.filter((x) => x !== eid) })} />
+                {i > 0 ? <IconButton icon="arrow-up" label={t('common.moveUp')} size={18} color={c.textDim} onPress={() => set({ exerciseIds: form.exerciseIds.map((x, j) => (j === i - 1 ? eid : j === i ? form.exerciseIds[i - 1] : x)) })} /> : null}
+                <IconButton icon="close" label={t('common.remove')} size={18} color={c.textFaint} onPress={() => set({ exerciseIds: form.exerciseIds.filter((x) => x !== eid) })} />
               </Row>
             }
           />

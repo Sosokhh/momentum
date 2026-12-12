@@ -68,6 +68,7 @@ export function parseBackup(text: string): { collections: CollectionState; setti
     ...DEFAULT_SETTINGS,
     ...(b.settings && typeof b.settings === 'object' ? b.settings : {}),
     focusTimer: DEFAULT_SETTINGS.focusTimer,
+    lastOpenedAt: Date.now(),
     introSeen: true,
     onboarded: true,
   };

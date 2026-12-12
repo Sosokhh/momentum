@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 import { deleteDocsWhere, getMeta, loadDocs, putDocs, putMeta, replaceEverything, wipeEverything } from './db';
 import { migrateToPreps } from './prep';
+import { stampLegacyTimeZones } from './timezones';
 import { DEFAULT_SETTINGS, LOCALIZED, relocalize, seedExercises, seedFocusPresets, seedLearnTopics, TRADING_TOPIC_ID } from './seed';
 import { COLLECTION_NAMES, type CollectionName, type Collections, type CollectionState, type Language, type Settings } from './types';
 
@@ -87,6 +88,19 @@ function hydrate(): { collections: CollectionState; settings: Settings } {
   }
   if (!settings.prepsMigrated) {
     settings.prepsMigrated = true;
+    putMeta('settings', settings);
+  }
+  if (!settings.tzStamped) {
+    const stamped = stampLegacyTimeZones(collections);
+    putDocs('doseLogs', stamped.doseLogs);
+    putDocs('urgeLogs', stamped.urgeLogs);
+    putDocs('focusSessions', stamped.focusSessions);
+    putDocs('reminders', stamped.reminders);
+    collections.doseLogs = { ...collections.doseLogs, ...byId(stamped.doseLogs) };
+    collections.urgeLogs = { ...collections.urgeLogs, ...byId(stamped.urgeLogs) };
+    collections.focusSessions = { ...collections.focusSessions, ...byId(stamped.focusSessions) };
+    collections.reminders = { ...collections.reminders, ...byId(stamped.reminders) };
+    settings.tzStamped = true;
     putMeta('settings', settings);
   }
   if (settings.seedsLocalized !== settings.language) {

@@ -1,7 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Children, isValidElement, useState, type ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, Text, TextInput, View, type KeyboardTypeOptions, type TextStyle } from 'react-native';
+import { Platform, Pressable, StyleSheet, View, type KeyboardTypeOptions, type TextStyle } from 'react-native';
 
+import { Text, TextInput } from '@/components/text';
 import { clampKey, dateRange, Glyph, Sheet, Txt, type IconName, tap, Toggle, useAutoGrow, usePicker } from '@/components/ui';
 import { at, fromKey, timeOf, toKey } from '@/lib/dates';
 import { useI18n } from '@/lib/i18n';
@@ -17,9 +18,9 @@ export function FormGroup({ title, footer, children, style }: { title?: string; 
   const rows = Children.toArray(children).filter(isValidElement);
   if (rows.length === 0) return null;
   return (
-    <View style={[{ marginTop: space.lg }, style]}>
+    <View style={[{ marginTop: space.xl }, style]}>
       {title ? (
-        <Txt v="caption" style={{ marginLeft: space.xs, marginBottom: 6 }}>
+        <Txt v="caption" style={{ marginLeft: space.xs, marginBottom: space.sm }}>
           {title}
         </Txt>
       ) : null}
@@ -31,7 +32,7 @@ export function FormGroup({ title, footer, children, style }: { title?: string; 
         ))}
       </View>
       {footer ? (
-        <Txt v="caption" style={{ marginHorizontal: space.xs, marginTop: 6 }}>
+        <Txt v="caption" style={{ marginHorizontal: space.xs, marginTop: space.sm }}>
           {footer}
         </Txt>
       ) : null}
@@ -144,7 +145,7 @@ export function FormInput({
 export function FormSwitch({ label, value, onChange, hint }: { label: string; value: boolean; onChange: (v: boolean) => void; hint?: string }) {
   const { c } = useTheme();
   return (
-    <View style={[styles.row, hint ? { paddingVertical: space.sm } : null]}>
+    <View style={[styles.row, hint ? { paddingVertical: space.md } : null]}>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={{ fontSize: 16, color: c.text }}>{label}</Text>
         {hint ? <Txt v="caption">{hint}</Txt> : null}

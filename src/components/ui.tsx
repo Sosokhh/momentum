@@ -3,7 +3,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import { router, useRoute } from 'expo-router';
-import { createContext, Fragment, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, type ComponentProps, type ComponentRef, type ReactNode } from 'react';
 import {
   Keyboard,
   KeyboardAvoidingView,
@@ -13,18 +13,21 @@ import {
   ScrollView,
   StyleSheet,
   Switch,
-  Text,
-  TextInput,
   View,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   type StyleProp,
   type TextStyle,
   type ViewStyle,
   useWindowDimensions,
 } from 'react-native';
-import Animated, { Easing, FadeOut, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, FadeOut, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { Text, TextInput, TIGHT_FONT_SCALE, useLargeText } from '@/components/text';
 import { CalendarPicker } from '@/components/date-time-picker';
 import { TimePicker } from '@/components/time-picker';
 import { FocusStrip } from '@/components/focus-strip';
@@ -34,7 +37,8 @@ import { AnimatedPressable, useCountUp, usePressScale } from '@/components/motio
 
 import { at, fromKey, timeOf, toKey } from '@/lib/dates';
 import { useI18n } from '@/lib/i18n';
-import { radius, space, useTheme } from '@/lib/theme';
+import { tabFadeHeight } from '@/lib/tab-metrics';
+import { radius, space, typeScale, useTheme } from '@/lib/theme';
 import { toolForPath, useToolHidden } from '@/lib/tool-lock';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -43,7 +47,7 @@ export function tap() {
   if (Platform.OS !== 'web') void Haptics.selectionAsync();
 }
 
-type TxtVariant = 'title' | 'h1' | 'h2' | 'h3' | 'body' | 'dim' | 'caption' | 'label' | 'number';
+export type TxtVariant = keyof typeof typeScale;
 
 export function CountUp({ value, suffix = '', duration, ...rest }: { value: number; suffix?: string; duration?: number } & Omit<ComponentProps<typeof Txt>, 'children'>) {
   const shown = useCountUp(value, duration);
@@ -62,6 +66,8 @@ export function Txt({
   color,
   numberOfLines,
   center,
+  onLayout,
+  maxFontSizeMultiplier,
 }: {
   v?: TxtVariant;
   style?: StyleProp<TextStyle>;
@@ -69,23 +75,65 @@ export function Txt({
   color?: string;
   numberOfLines?: number;
   center?: boolean;
+  onLayout?: (e: LayoutChangeEvent) => void;
+  maxFontSizeMultiplier?: number;
 }) {
   const { c } = useTheme();
-  const base: Record<TxtVariant, TextStyle> = {
-    title: { fontSize: 28, fontWeight: '700', color: c.text, letterSpacing: -0.6, lineHeight: 32 },
-    h1: { fontSize: 28, fontWeight: '700', color: c.text, letterSpacing: -0.6, lineHeight: 32 },
-    h2: { fontSize: 20, fontWeight: '600', color: c.text, letterSpacing: -0.2, lineHeight: 26 },
-    h3: { fontSize: 16, fontWeight: '600', color: c.text, lineHeight: 22 },
-    body: { fontSize: 16, color: c.text, lineHeight: 23 },
-    dim: { fontSize: 16, color: c.text, lineHeight: 23 },
-    caption: { fontSize: 13, color: c.textDim, lineHeight: 18 },
-    label: { fontSize: 13, fontWeight: '600', color: c.text, lineHeight: 18 },
-    number: { fontSize: 44, fontWeight: '700', color: c.text, letterSpacing: -1, fontVariant: ['tabular-nums'] },
-  };
+  const tone = v === 'caption' ? c.textDim : c.text;
   return (
-    <Text numberOfLines={numberOfLines} style={[base[v], color ? { color } : null, center ? { textAlign: 'center' } : null, style]}>
+    <Text numberOfLines={numberOfLines} onLayout={onLayout} maxFontSizeMultiplier={maxFontSizeMultiplier} style={[typeScale[v], { color: color ?? tone }, center ? { textAlign: 'center' } : null, style]}>
       {children}
     </Text>
+  );
+}
+
+const MIN_TITLE_SCALE = 0.42;
+const TITLE_SIZE = 28;
+const TITLE_LINE = 32;
+
+const TWO_LINES_BELOW = 0.7;
+
+function breakTitle(text: string): string | null {
+  const comma = text.lastIndexOf(', ');
+  if (comma > 0) return `${text.slice(0, comma + 1)}\n${text.slice(comma + 2)}`;
+  const gap = text.lastIndexOf(' ');
+  return gap > 0 ? `${text.slice(0, gap)}\n${text.slice(gap + 1)}` : null;
+}
+
+function fitScale(box: number, natural: number) {
+  return natural > box ? Math.max(MIN_TITLE_SCALE, box / natural) : 1;
+}
+
+function titleFit(text: string, box: number, oneLine: number, twoLines: number) {
+  const broken = breakTitle(text);
+  if (oneLine <= box || box / oneLine >= TWO_LINES_BELOW || !broken) return { text, scale: fitScale(box, oneLine), lines: 1 };
+  return { text: broken, scale: fitScale(box, twoLines), lines: 2 };
+}
+
+function MeasureText({ text, onWidth }: { text: string; onWidth: (width: number) => void }) {
+  return (
+    <View pointerEvents="none" style={styles.measure}>
+      <Txt v="title" style={{ flexShrink: 0 }} onLayout={(e) => onWidth(e.nativeEvent.layout.width)}>
+        {text}
+      </Txt>
+    </View>
+  );
+}
+
+function FitTitle({ text }: { text: string }) {
+  const [box, setBox] = useState(0);
+  const [oneLine, setOneLine] = useState(0);
+  const [twoLines, setTwoLines] = useState(0);
+  const fit = titleFit(text, box, oneLine, twoLines);
+  const ready = box > 0 && oneLine > 0;
+  return (
+    <View onLayout={(e) => setBox(e.nativeEvent.layout.width)} style={{ overflow: 'hidden' }}>
+      <Txt v="title" numberOfLines={fit.lines} style={{ fontSize: TITLE_SIZE * fit.scale, lineHeight: TITLE_LINE * fit.scale, opacity: ready ? 1 : 0 }}>
+        {fit.text}
+      </Txt>
+      <MeasureText text={text} onWidth={setOneLine} />
+      <MeasureText text={breakTitle(text) ?? text} onWidth={setTwoLines} />
+    </View>
   );
 }
 
@@ -112,10 +160,29 @@ function useKeyboardOpen() {
   return open;
 }
 
+export const InTabs = createContext(false);
+
+const SCREEN_BOTTOM_PAD = 132;
+const TAB_FADE_MS = 160;
+
+function useTabFade(fadeHeight: number) {
+  const contentHeight = useSharedValue(0);
+  const viewHeight = useSharedValue(0);
+  const offset = useSharedValue(0);
+  const style = useAnimatedStyle(() => {
+    const remaining = contentHeight.get() - viewHeight.get() - offset.get();
+    const covered = remaining + SCREEN_BOTTOM_PAD - fadeHeight > 0;
+    return { opacity: withTiming(covered ? 1 : 0, { duration: TAB_FADE_MS }) };
+  });
+  const onContentSizeChange = (_: number, height: number) => contentHeight.set(height);
+  const onLayout = (e: LayoutChangeEvent) => viewHeight.set(e.nativeEvent.layout.height);
+  return { offset, style, onContentSizeChange, onLayout };
+}
+
 export function Screen({
   title,
   titleIcon,
-  overline,
+  fitTitle,
   subtitle,
   back,
   right,
@@ -126,7 +193,7 @@ export function Screen({
 }: {
   title?: string;
   titleIcon?: ReactNode;
-  overline?: string;
+  fitTitle?: boolean;
   subtitle?: string;
   back?: boolean;
   right?: ReactNode;
@@ -136,6 +203,7 @@ export function Screen({
   contentStyle?: StyleProp<ViewStyle>;
 }) {
   const { c, isDark } = useTheme();
+  const { t } = useI18n();
   const insets = useSafeAreaInsets();
   const hasBg = usePageBackground() !== 'none';
   const keyboardOpen = useKeyboardOpen();
@@ -153,12 +221,17 @@ export function Screen({
     </>
   ) : null;
   const [headerHeight, setHeaderHeight] = useState(0);
+  const inTabs = useContext(InTabs);
+  const fadeHeight = tabFadeHeight(insets.bottom);
+  const tabFade = useTabFade(fadeHeight);
+  const fadeOffset = tabFade.offset;
   const hideable = useSharedValue(0);
   const hidden = useSharedValue(0);
   const lastY = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler({
     onScroll: (e) => {
       const y = Math.max(0, e.contentOffset.y);
+      fadeOffset.set(y);
       hidden.set(y <= 0 ? 0 : Math.min(Math.max(hidden.get() + y - lastY.get(), 0), hideable.get()));
       lastY.set(y);
     },
@@ -180,14 +253,10 @@ export function Screen({
     title || back || right ? (
       <View style={[styles.header, { paddingTop: insets.top + space.xl }]}>
         <View style={styles.headerRow}>
-          {back ? <IconButton icon="chevron-back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} /> : null}
+          {back ? <IconButton icon="chevron-back" label={t('common.back')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} /> : null}
           <View style={{ flex: 1, marginLeft: back ? space.xs : 0 }}>
-            {overline ? (
-              <Txt v="dim" numberOfLines={2}>
-                {overline}
-              </Txt>
-            ) : null}
-            {title && !overline ? (
+            {title && fitTitle ? <FitTitle text={title} /> : null}
+            {title && !fitTitle ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
                 {titleIcon}
                 <Txt v={back ? 'h1' : 'title'} numberOfLines={2} style={{ flexShrink: 1 }}>
@@ -199,11 +268,6 @@ export function Screen({
           </View>
           {right ? <View style={styles.headerRight}>{right}</View> : null}
         </View>
-        {title && overline ? (
-          <Txt v="title" numberOfLines={2} style={{ marginTop: space.xs }}>
-            {title}
-          </Txt>
-        ) : null}
       </View>
     ) : (
       <View style={{ height: insets.top }} />
@@ -233,7 +297,10 @@ export function Screen({
         <Animated.ScrollView
           onScroll={onScroll}
           scrollEventThrottle={16}
-          contentContainerStyle={[styles.content, { paddingTop: headerHeight + space.md, paddingBottom: footer ? space.xl : 132 }, contentStyle]}
+          showsVerticalScrollIndicator={Platform.OS !== 'web'}
+          onContentSizeChange={tabFade.onContentSizeChange}
+          onLayout={tabFade.onLayout}
+          contentContainerStyle={[styles.content, { paddingTop: headerHeight + space.md, paddingBottom: footer ? space.xl : SCREEN_BOTTOM_PAD }, contentStyle]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           scrollEnabled={!locked}
@@ -241,6 +308,11 @@ export function Screen({
         >
           {children}
         </Animated.ScrollView>
+        {inTabs && !footer ? (
+          <Animated.View pointerEvents="none" style={[styles.tabFade, { height: fadeHeight }, tabFade.style]}>
+            <FadeGradient side="end" vertical />
+          </Animated.View>
+        ) : null}
         {lockCover(headerHeight)}
         <Animated.View
           style={[{ position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: hasBg ? 'transparent' : c.bg }, headerStyle]}
@@ -318,12 +390,29 @@ export function Section({
   icon?: IconName;
   color?: string;
 }) {
+  const stacked = useLargeText() && !!title && !!action;
+  const heading = (
+    <>
+      {icon && color ? <Ionicons name={icon} size={20} color={color} /> : null}
+      {title ? (
+        <Txt v="h2" style={{ flex: 1 }} maxFontSizeMultiplier={TIGHT_FONT_SCALE}>
+          {title}
+        </Txt>
+      ) : (
+        <View />
+      )}
+    </>
+  );
   return (
     <View style={[{ marginTop: space.section }, style]}>
-      {title || action ? (
+      {stacked ? (
+        <View style={styles.stackedHead}>
+          <View style={[styles.rowBetween, { gap: space.sm }]}>{heading}</View>
+          <View style={{ alignSelf: 'flex-end' }}>{action}</View>
+        </View>
+      ) : title || action ? (
         <View style={[styles.rowBetween, { marginBottom: space.md, gap: space.sm }]}>
-          {icon && color ? <Ionicons name={icon} size={20} color={color} /> : null}
-          {title ? <Txt v="h2" style={{ flex: 1 }}>{title}</Txt> : <View />}
+          {heading}
           {action}
         </View>
       ) : null}
@@ -384,13 +473,31 @@ export function Button({
   );
 }
 
-export function IconButton({ icon, onPress, color, size = 22, label, filled }: { icon: IconName; onPress: () => void; color?: string; size?: number; label?: string; filled?: boolean }) {
+export function IconButton({
+  icon,
+  onPress,
+  color,
+  size = 22,
+  label,
+  filled,
+  disabled,
+}: {
+  icon: IconName;
+  onPress: () => void;
+  color?: string;
+  size?: number;
+  label?: string;
+  filled?: boolean;
+  disabled?: boolean;
+}) {
   const { c } = useTheme();
   const press = usePressScale(0.88);
   return (
     <AnimatedPressable
       accessibilityRole="button"
       accessibilityLabel={label ?? icon}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
       hitSlop={8}
       onPress={() => {
         tap();
@@ -398,14 +505,14 @@ export function IconButton({ icon, onPress, color, size = 22, label, filled }: {
       }}
       onPressIn={press.onPressIn}
       onPressOut={press.onPressOut}
-      style={[styles.iconButton, filled ? { backgroundColor: c.surfaceAlt } : null, press.style]}
+      style={[styles.iconButton, filled ? { backgroundColor: c.surfaceAlt } : null, disabled ? { opacity: 0.3 } : null, press.style]}
     >
       <Ionicons name={icon} size={size} color={color ?? c.text} />
     </AnimatedPressable>
   );
 }
 
-export function Chip({ label, selected, onPress, icon }: { label: string; selected?: boolean; onPress?: () => void; icon?: IconName }) {
+export function Chip({ label, selected, onPress, icon, small }: { label: string; selected?: boolean; onPress?: () => void; icon?: IconName; small?: boolean }) {
   const { c } = useTheme();
   return (
     <Pressable
@@ -417,11 +524,86 @@ export function Chip({ label, selected, onPress, icon }: { label: string; select
             }
           : undefined
       }
-      style={[styles.chip, { backgroundColor: selected ? c.accent : c.surfaceAlt }]}
+      style={[styles.chip, small ? styles.chipSmall : null, { backgroundColor: selected ? c.accent : c.surfaceAlt }]}
     >
-      {icon ? <Ionicons name={icon} size={14} color={selected ? c.onAccent : c.textDim} /> : null}
-      <Text style={{ color: selected ? c.onAccent : c.text, fontSize: 13, fontWeight: selected ? '600' : '500' }}>{label}</Text>
+      {icon ? <Ionicons name={icon} size={small ? 13 : 14} color={selected ? c.onAccent : c.textDim} /> : null}
+      <Text style={{ color: selected ? c.onAccent : c.text, fontSize: small ? 12 : 13, fontWeight: selected ? '600' : '500' }}>{label}</Text>
     </Pressable>
+  );
+}
+
+const EDGE_FADE_MS = 160;
+
+const EDGE_STOPS = [
+  { offset: 0, opacity: 1 },
+  { offset: 0.5, opacity: 0.55 },
+  { offset: 1, opacity: 0 },
+];
+
+function edgeStops(side: 'start' | 'end') {
+  if (side === 'start') return EDGE_STOPS;
+  return EDGE_STOPS.map((stop) => ({ offset: 1 - stop.offset, opacity: stop.opacity })).reverse();
+}
+
+export function FadeGradient({ side, vertical }: { side: 'start' | 'end'; vertical?: boolean }) {
+  const { c } = useTheme();
+  const id = useId();
+  return (
+    <Svg width="100%" height="100%">
+      <Defs>
+        <LinearGradient id={id} x1="0" y1="0" x2={vertical ? '0' : '1'} y2={vertical ? '1' : '0'}>
+          {edgeStops(side).map((stop) => (
+            <Stop key={stop.offset} offset={stop.offset} stopColor={c.bg} stopOpacity={stop.opacity} />
+          ))}
+        </LinearGradient>
+      </Defs>
+      <Rect width="100%" height="100%" fill={`url(#${id})`} />
+    </Svg>
+  );
+}
+
+function EdgeFade({ side }: { side: 'start' | 'end' }) {
+  return (
+    <Animated.View pointerEvents="none" entering={FadeIn.duration(EDGE_FADE_MS)} exiting={FadeOut.duration(EDGE_FADE_MS)} style={[styles.edgeFade, side === 'start' ? styles.edgeStart : styles.edgeEnd]}>
+      <FadeGradient side={side} />
+    </Animated.View>
+  );
+}
+
+function useScrollEdges() {
+  const size = useRef({ offset: 0, view: 0, content: 0 });
+  const [atStart, setAtStart] = useState(true);
+  const [atEnd, setAtEnd] = useState(true);
+  const update = () => {
+    const { offset, view, content } = size.current;
+    setAtStart(offset <= 1);
+    setAtEnd(offset + view >= content - 1);
+  };
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    size.current.offset = e.nativeEvent.contentOffset.x;
+    update();
+  };
+  const onLayout = (e: LayoutChangeEvent) => {
+    size.current.view = e.nativeEvent.layout.width;
+    update();
+  };
+  const onContentSizeChange = (width: number) => {
+    size.current.content = width;
+    update();
+  };
+  return { atStart, atEnd, onScroll, onLayout, onContentSizeChange };
+}
+
+export function FadeScroll({ children, style, contentContainerStyle }: { children: ReactNode; style?: StyleProp<ViewStyle>; contentContainerStyle?: StyleProp<ViewStyle> }) {
+  const { atStart, atEnd, onScroll, onLayout, onContentSizeChange } = useScrollEdges();
+  return (
+    <View style={style}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} scrollEventThrottle={16} onScroll={onScroll} onLayout={onLayout} onContentSizeChange={onContentSizeChange} contentContainerStyle={contentContainerStyle}>
+        {children}
+      </ScrollView>
+      {atStart ? null : <EdgeFade side="start" />}
+      {atEnd ? null : <EdgeFade side="end" />}
+    </View>
   );
 }
 
@@ -460,6 +642,14 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
   );
 }
 
+function FieldLabel({ text }: { text: string }) {
+  return (
+    <Txt v="fieldLabel" style={{ marginBottom: space.sm }}>
+      {text}
+    </Txt>
+  );
+}
+
 export function Field({
   label,
   value,
@@ -470,9 +660,11 @@ export function Field({
   keyboardType,
   style,
   onSubmitEditing,
+  autoFocus,
 }: {
   label?: string;
   value: string;
+  autoFocus?: boolean;
   onChangeText: (t: string) => void;
   placeholder?: string;
   error?: string | null;
@@ -483,10 +675,16 @@ export function Field({
 }) {
   const { c } = useTheme();
   const grow = useAutoGrow(multiline);
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const settled = useContext(SheetOpened);
+  useEffect(() => {
+    if (autoFocus && settled) input.current?.focus();
+  }, [autoFocus, settled]);
   return (
-    <View style={[{ marginBottom: space.md }, style]}>
-      {label ? <Txt v="dim" style={{ marginBottom: 6, fontSize: 13 }}>{label}</Txt> : null}
+    <View style={[{ marginBottom: space.lg }, style]}>
+      {label ? <FieldLabel text={label} /> : null}
       <TextInput
+        ref={input}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
@@ -505,7 +703,7 @@ export function Field({
           grow.style,
         ]}
       />
-      {error ? <Txt v="caption" color={c.danger} style={{ marginTop: 4 }}>{error}</Txt> : null}
+      {error ? <Txt v="caption" color={c.danger} style={{ marginTop: space.sm }}>{error}</Txt> : null}
     </View>
   );
 }
@@ -568,7 +766,7 @@ export function Toggle({ value, onChange, disabled, label }: { value: boolean; o
 
 export function SwitchRow({ label, value, onChange, hint, disabled }: { label: string; value: boolean; onChange: (v: boolean) => void; hint?: string; disabled?: boolean }) {
   return (
-    <View style={[styles.rowBetween, { paddingVertical: space.sm, gap: space.md }]}>
+    <View style={[styles.rowBetween, { paddingVertical: space.md, gap: space.md }]}>
       <View style={{ flex: 1 }}>
         <Txt>{label}</Txt>
         {hint ? <Txt v="caption">{hint}</Txt> : null}
@@ -586,6 +784,7 @@ export function ListRow({
   iconBg,
   right,
   onPress,
+  selected,
 }: {
   title: string;
   subtitle?: string;
@@ -595,12 +794,15 @@ export function ListRow({
   right?: ReactNode;
   onPress?: () => void;
   last?: boolean;
+  selected?: boolean;
 }) {
   const { c } = useTheme();
   return (
     <Pressable
       disabled={!onPress}
       onPress={onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityState={selected === undefined ? undefined : { selected }}
       style={({ pressed }) => [styles.listRow, { opacity: pressed ? 0.7 : 1 }]}
     >
       {icon ? (
@@ -655,6 +857,7 @@ const SHEET_MIN_HEIGHT = 0.5;
 const SHEET_MAX_HEIGHT = 0.9;
 
 const SheetClosing = createContext(false);
+const SheetOpened = createContext(true);
 
 function hideSheet(setMounted: (mounted: boolean) => void, hidden: { current?: () => void }) {
   setMounted(false);
@@ -682,6 +885,7 @@ export function SheetPresence<T>({ item, children }: { item: T | null | undefine
 
 export function Sheet({ visible: visibleProp, onClose, onHidden, title: titleProp, children, footer, fit }: { visible: boolean; onClose: () => void; onHidden?: () => void; title?: string; children: ReactNode; footer?: ReactNode; fit?: boolean }) {
   const { c } = useTheme();
+  const { t } = useI18n();
   const closing = useContext(SheetClosing);
   const visible = visibleProp && !closing;
   const [title, setTitle] = useState(titleProp);
@@ -689,6 +893,7 @@ export function Sheet({ visible: visibleProp, onClose, onHidden, title: titlePro
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const [mounted, setMounted] = useState(visible);
+  const [opened, setOpened] = useState(false);
   const shown = useSharedValue(0);
   if (visible && !mounted) setMounted(true);
 
@@ -701,6 +906,7 @@ export function Sheet({ visible: visibleProp, onClose, onHidden, title: titlePro
     if (!mounted) return;
     shown.set(
       withTiming(visible ? 1 : 0, { duration: visible ? 280 : 220, easing: visible ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic) }, (finished) => {
+        if (finished && visible) scheduleOnRN(setOpened, true);
         if (finished && !visible) scheduleOnRN(hideSheet, setMounted, hiddenRef);
       })
     );
@@ -725,11 +931,13 @@ export function Sheet({ visible: visibleProp, onClose, onHidden, title: titlePro
               <Txt v="h2" style={{ flex: 1 }}>
                 {title}
               </Txt>
-              <IconButton icon="close" onPress={onClose} filled size={18} />
+              <IconButton icon="close" label={t('common.close')} onPress={onClose} filled size={18} />
             </View>
           ) : null}
-          <ScrollView keyboardShouldPersistTaps="handled">{children}</ScrollView>
-          {footer ? <View style={{ marginTop: space.md }}>{footer}</View> : null}
+          <ScrollView keyboardShouldPersistTaps="handled">
+            <SheetOpened.Provider value={opened}>{children}</SheetOpened.Provider>
+          </ScrollView>
+          {footer ? <View style={{ marginTop: space.xl }}>{footer}</View> : null}
         </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
@@ -778,19 +986,20 @@ export function usePicker(mode: 'time' | 'date', current: Date, apply: (d: Date)
   return { show, sheet };
 }
 
-export function TimeField({ label, value, onChange, placeholder, clearable }: { label?: string; value: string; onChange: (v: string) => void; placeholder?: string; clearable?: boolean }) {
+export function TimeField({ label, value, onChange, placeholder, clearable, style }: { label?: string; value: string; onChange: (v: string) => void; placeholder?: string; clearable?: boolean; style?: StyleProp<ViewStyle> }) {
   const { c } = useTheme();
+  const { t } = useI18n();
   const current = value ? at(toKey(new Date()), value) : (() => { const d = new Date(); d.setMinutes(0, 0, 0); return d; })();
   const { show, sheet } = usePicker('time', current, (d) => onChange(timeOf(d)));
   return (
-    <View style={{ marginBottom: space.md }}>
-      {label ? <Txt v="dim" style={{ marginBottom: 6, fontSize: 13 }}>{label}</Txt> : null}
+    <View style={[{ marginBottom: space.lg }, style]}>
+      {label ? <FieldLabel text={label} /> : null}
       <View style={{ flexDirection: 'row', gap: space.sm, alignItems: 'center' }}>
         <Pressable onPress={show} style={[styles.input, styles.pickerBox, { backgroundColor: c.surface, borderColor: c.border, flex: 1 }]}>
           <Ionicons name="time-outline" size={18} color={c.textDim} />
           <Text style={{ color: value ? c.text : c.textFaint, fontSize: 16, fontVariant: ['tabular-nums'] }}>{value || placeholder || '--:--'}</Text>
         </Pressable>
-        {clearable && value ? <IconButton icon="close-circle" color={c.textFaint} onPress={() => onChange('')} /> : null}
+        {clearable && value ? <IconButton icon="close-circle" label={t('common.clear')} color={c.textFaint} onPress={() => onChange('')} /> : null}
       </View>
       {sheet}
     </View>
@@ -805,6 +1014,7 @@ export function DateField({
   clearable,
   min,
   max,
+  style,
 }: {
   label?: string;
   value: string;
@@ -813,20 +1023,21 @@ export function DateField({
   clearable?: boolean;
   min?: string;
   max?: string;
+  style?: StyleProp<ViewStyle>;
 }) {
   const { c } = useTheme();
-  const { fmtDate } = useI18n();
+  const { t, fmtDate } = useI18n();
   const current = value ? fromKey(value) : new Date();
   const { show, sheet } = usePicker('date', current, (d) => onChange(clampKey(toKey(d), min, max)), dateRange(min, max));
   return (
-    <View style={{ marginBottom: space.md }}>
-      {label ? <Txt v="dim" style={{ marginBottom: 6, fontSize: 13 }}>{label}</Txt> : null}
+    <View style={[{ marginBottom: space.lg }, style]}>
+      {label ? <FieldLabel text={label} /> : null}
       <View style={{ flexDirection: 'row', gap: space.sm, alignItems: 'center' }}>
         <Pressable onPress={show} style={[styles.input, styles.pickerBox, { backgroundColor: c.surface, borderColor: c.border, flex: 1 }]}>
           <Ionicons name="calendar-outline" size={18} color={c.textDim} />
           <Text style={{ color: value ? c.text : c.textFaint, fontSize: 16 }}>{value ? fmtDate(value) : placeholder || '—'}</Text>
         </Pressable>
-        {clearable && value ? <IconButton icon="close-circle" color={c.textFaint} onPress={() => onChange('')} /> : null}
+        {clearable && value ? <IconButton icon="close-circle" label={t('common.clear')} color={c.textFaint} onPress={() => onChange('')} /> : null}
       </View>
       {sheet}
     </View>
@@ -883,7 +1094,7 @@ export function DayLockedNote() {
   const { t } = useI18n();
   const { c } = useTheme();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: space.sm }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs, paddingVertical: space.sm }}>
       <Ionicons name="lock-closed" size={14} color={c.textFaint} />
       <Txt v="caption">{t('common.readOnly')}</Txt>
     </View>
@@ -912,9 +1123,9 @@ export function Divider() {
   return <View style={{ height: space.xs }} />;
 }
 
-export function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
+export function Stat({ label, value, sub, style }: { label: string; value: string; sub?: string; style?: StyleProp<ViewStyle> }) {
   return (
-    <View style={{ flex: 1, gap: 2 }}>
+    <View style={[{ flex: 1, gap: 2 }, style]}>
       <Txt v="caption">{label}</Txt>
       <Txt v="h2" style={{ fontVariant: ['tabular-nums'] }}>
         {value}
@@ -925,10 +1136,12 @@ export function Stat({ label, value, sub }: { label: string; value: string; sub?
 }
 
 export const styles = StyleSheet.create({
+  stackedHead: { marginBottom: space.md, gap: space.xs },
   header: { paddingHorizontal: space.gutter, paddingBottom: space.lg },
   headerRow: { flexDirection: 'row', alignItems: 'center', minHeight: 52 },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginLeft: space.sm },
   content: { paddingHorizontal: space.gutter, paddingTop: space.md },
+  measure: { position: 'absolute', left: 0, top: 0, width: 4000, flexDirection: 'row', opacity: 0 },
   footer: { paddingHorizontal: space.gutter, paddingTop: space.md },
   card: { borderRadius: radius.lg, paddingHorizontal: space.gutter, paddingVertical: space.lg },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
@@ -943,16 +1156,21 @@ export const styles = StyleSheet.create({
   },
   buttonSmall: { minHeight: 38, paddingHorizontal: space.md, borderRadius: radius.sm },
   iconButton: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, minHeight: 36, borderRadius: radius.pill },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.lg, minHeight: 36, borderRadius: radius.pill },
+  chipSmall: { paddingHorizontal: space.md, minHeight: 30 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  segmented: { flexDirection: 'row', borderRadius: radius.md, padding: 3 },
-  segment: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 36, borderRadius: radius.sm, paddingHorizontal: 6 },
+  tabFade: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  edgeFade: { position: 'absolute', top: 0, bottom: 0, width: space.section },
+  edgeStart: { left: 0 },
+  edgeEnd: { right: 0 },
+  segmented: { flexDirection: 'row', borderRadius: radius.md, padding: space.xs },
+  segment: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 36, borderRadius: radius.sm, paddingHorizontal: space.sm },
   input: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, paddingHorizontal: space.md, minHeight: 48, fontSize: 16 },
   pickerBox: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   stepper: { flexDirection: 'row', alignItems: 'center', borderRadius: radius.sm, borderWidth: 1, alignSelf: 'flex-start', paddingHorizontal: 2 },
   listRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md, minHeight: 52 },
   rowIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill, alignSelf: 'flex-start' },
+  badge: { paddingHorizontal: space.sm, paddingVertical: space.xs, borderRadius: radius.pill, alignSelf: 'flex-start' },
   sheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, flexShrink: 1, paddingHorizontal: space.gutter, paddingTop: space.sm },
   grabber: { width: 36, height: 5, borderRadius: 3, alignSelf: 'center', marginBottom: space.md },
 });

@@ -2,10 +2,10 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert } from 'react-native';
 
-import { MonthGrid } from '@/components/charts';
+import { MonthGrid, MonthNav } from '@/components/charts';
 import { FormDateRow, FormGroup, FormIconRow, FormInput, FormPicker, FormRow, FormSwitch, FormTimeRow } from '@/components/form';
 import { Button, Card, IconButton, Row, Screen, Section, Sheet, Stat, Stepper, Txt, WeekdayPicker, parseNum } from '@/components/ui';
-import { addDays, addMonths, isEditableDay, startOfMonth, startOfWeek, todayKey, uid } from '@/lib/dates';
+import { addDays, isEditableDay, startOfMonth, startOfWeek, todayKey, uid } from '@/lib/dates';
 import { habitLogId, habitPeriod, habitRate, habitStreak, isHabitDone, onceDoneLog, periodProgress, periodStreak, setHabit, toggleOnceGoal } from '@/lib/domain';
 import { habitIconTint } from '@/components/rows';
 import { deleteHabit } from '@/lib/deletes';
@@ -234,11 +234,7 @@ export default function HabitEditor() {
               <Section
                 title={t('habits.month')}
                 action={
-                  <Row gap={0}>
-                    <IconButton icon="chevron-back" onPress={() => setMonth(addMonths(month, -1))} />
-                    <Txt>{d.months[Number(month.slice(5, 7)) - 1]}</Txt>
-                    <IconButton icon="chevron-forward" onPress={() => setMonth(addMonths(month, 1))} />
-                  </Row>
+                  <MonthNav month={month} label={d.months[Number(month.slice(5, 7)) - 1]} onChange={setMonth} />
                 }
               >
                 <Card>
@@ -246,6 +242,8 @@ export default function HabitEditor() {
                     month={month}
                     selected={day}
                     onSelect={setDay}
+                    onMonthChange={setMonth}
+                    toneLabels={{ full: t('common.dayDone'), partial: t('common.dayPartial'), none: t('common.dayNotDone') }}
                     toneFor={(date) => {
                       const log = logs[habitLogId(existing.id, date)];
                       if (isHabitDone(existing, log)) return 'full';

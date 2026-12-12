@@ -1,8 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, TextInput } from 'react-native';
+import { Alert, Pressable } from 'react-native';
 
+import { TextInput } from '@/components/text';
 import { ExercisePicker } from '@/components/exercise-picker';
 import { FormDateRow, FormGroup, FormInput, FormPicker, FormRow } from '@/components/form';
 import { Button, Card, DayLockedNote, IconButton, Row, Screen, Section, Txt, parseNum, tap, type IconName } from '@/components/ui';
@@ -158,7 +159,7 @@ export default function WorkoutScreen() {
         const last = lastSetsFor(workouts, ex.exerciseId, form.id);
         const pr = lib ? personalRecord(workouts, lib) : null;
         return (
-          <Section key={`${ex.exerciseId}${i}`} title={ex.name} action={<IconButton icon="close" size={18} color={c.textFaint} onPress={() => setForm((f) => ({ ...f, exercises: f.exercises.filter((_, j) => j !== i) }))} />}>
+          <Section key={`${ex.exerciseId}${i}`} title={ex.name} action={<IconButton icon="close" label={t('common.remove')} size={18} color={c.textFaint} onPress={() => setForm((f) => ({ ...f, exercises: f.exercises.filter((_, j) => j !== i) }))} />}>
             <Card style={{ gap: space.sm }}>
               {last ? <Txt v="caption">{t('training.lastTime', { value: last.sets.filter((s) => s.done).map((s) => setSummary(ex.metric, s, units)).join(', ') })}</Txt> : null}
               {pr ? (
@@ -194,7 +195,7 @@ export default function WorkoutScreen() {
                   >
                     <Ionicons name={s.done ? 'checkmark-circle' : 'ellipse-outline'} size={30} color={s.done ? c.success : c.textFaint} />
                   </Pressable>
-                  <IconButton icon="remove-circle-outline" size={20} color={c.textFaint} onPress={() => updateExercise(i, { sets: ex.sets.filter((_, k) => k !== si) })} />
+                  <IconButton icon="remove-circle-outline" label={t('common.remove')} size={20} color={c.textFaint} onPress={() => updateExercise(i, { sets: ex.sets.filter((_, k) => k !== si) })} />
                 </Row>
               ))}
               <Row>

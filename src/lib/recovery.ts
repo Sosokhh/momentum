@@ -1,4 +1,4 @@
-import { at, toKey, uid } from './dates';
+import { at, toKey, tzOffset, uid } from './dates';
 import { getState } from './store';
 import type { DateKey, LearnColor, Recovery, RecoveryKind, UrgeLog, UrgeTrigger } from './types';
 
@@ -166,6 +166,7 @@ export function logUrge(rec: Recovery, entry: { relapse: boolean; intensity: num
     recoveryId: rec.id,
     at: when,
     date: toKey(new Date(when)),
+    tz: tzOffset(when),
     relapse: entry.relapse,
     intensity: entry.intensity,
     triggers: entry.triggers,

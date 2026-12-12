@@ -11,7 +11,7 @@ import { Screen, Sheet, SheetPresence, Txt } from '@/components/ui';
 import { pickPageBackground, pickProfilePhoto, removeProfilePhoto } from '@/lib/backgrounds';
 import { exportBackup, pickBackup } from '@/lib/backup';
 import { useI18n } from '@/lib/i18n';
-import { navItem, toolEnabled } from '@/lib/nav';
+import { navItem, TOGGLEABLE_TOOLS, toolEnabled } from '@/lib/nav';
 import { getPermission, NOTIFY_MODULES, openSystemSettings, requestPermission, scheduledCount, sendTest, syncNotifications, type PermissionState } from '@/lib/notifications';
 import { clearFocusNotices } from '@/lib/focus';
 import { getState, useStore } from '@/lib/store';
@@ -108,7 +108,7 @@ function GoalsSection() {
           { value: 100, label: '100%' },
         ]}
       />
-      <FormRow label={t('tools.title')} value={t('settings.toolsOn', { n: settings.tools.length })} onPress={() => router.push('/tools')} />
+      <FormRow label={t('tools.title')} value={t('settings.toolsOn', { n: TOGGLEABLE_TOOLS.filter((id) => settings.tools.includes(id)).length })} onPress={() => router.push('/tools')} />
       <FormRow label={t('nav.openSettings')} onPress={() => router.push('/navigation')} />
     </FormGroup>
   );

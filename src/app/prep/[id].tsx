@@ -10,7 +10,7 @@ import { deletePrep } from '@/lib/deletes';
 import { useI18n } from '@/lib/i18n';
 import { prepSessions } from '@/lib/prep';
 import { getState, useStore } from '@/lib/store';
-import { space, useTheme } from '@/lib/theme';
+import { space } from '@/lib/theme';
 import type { Preparation, SkiArea, SkiGoal } from '@/lib/types';
 
 const AREAS: SkiArea[] = ['strength', 'balance', 'endurance', 'mobility', 'conditioning'];
@@ -18,7 +18,6 @@ const AREAS: SkiArea[] = ['strength', 'balance', 'endurance', 'mobility', 'condi
 export default function PrepDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t, d, fmtShortDate, fmtDate } = useI18n();
-  const { c } = useTheme();
   const goals = useStore((s) => s.skiGoals);
   const entries = useStore((s) => s.skiEntries);
   const prep = useStore((s) => s.preps[id]);
@@ -125,7 +124,7 @@ export default function PrepDetail() {
                   <Card key={g.id} style={{ gap: space.sm }}>
                     <Row style={{ justifyContent: 'space-between' }}>
                       <Txt style={{ flex: 1, fontWeight: '600' }}>{g.title}</Txt>
-                      <IconButton icon="create-outline" size={18} onPress={() => openGoal(g)} />
+                      <IconButton icon="create-outline" label={t('common.edit')} size={18} onPress={() => openGoal(g)} />
                     </Row>
                     <Row style={{ justifyContent: 'space-between' }}>
                       <Txt v="dim">
@@ -202,9 +201,6 @@ export default function PrepDetail() {
         <Field label={`${t('training.logValue')}${logging?.unit ? ` (${logging.unit})` : ''}`} value={value} onChangeText={setValue} keyboardType="decimal-pad" error={Number.isNaN(parseNum(value)) ? t('common.invalidNumber') : null} />
         <DateField label={t('common.date')} value={logDate} onChange={setLogDate} min={firstEditableDay()} max={todayKey()} />
         <Field label={t('common.note')} value={note} onChangeText={setNote} />
-        <Txt v="caption" color={c.textFaint}>
-          {t('progress.disclaimer')}
-        </Txt>
       </Sheet>
       <SheetPresence item={editingPrep}>
         {(item) => (
